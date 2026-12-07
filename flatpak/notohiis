@@ -13,6 +13,7 @@ KEEP=(
     "core/cacheuser"
     "infor_app/musics"
     ".session_config"
+    ".plugin_activation"
     "Novo Arquivo"
 )
 

@@ -6,7 +6,7 @@ trap 'rc=$?; deactivate 2>/dev/null || true; exit "$rc"' EXIT
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 VENV_DIR="$SCRIPT_DIR/.venv"
-PY_PKGS=(customtkinter markdown2 Pillow svglib reportlab opencv-python pyte)
+PY_PKGS=(customtkinter markdown2 Pillow svglib reportlab opencv-python pyte textual tkinterweb jedi-language-server)
 
 INSTALL_ALIAS=false
 SKIP_PIP=false
@@ -158,10 +158,10 @@ PYTEST
         fi
 
         if [ "${#PKGS_TO_INSTALL[@]}" -gt 0 ]; then
-            printf "[PERGUNTA] Deseja instalar os pacotes do sistema necessários agora? [y/N]: "
-            read -r INSTALL_ANSWER || INSTALL_ANSWER="n"
+            printf "[PERGUNTA] Deseja instalar os pacotes do sistema necessários agora? [Y/n]: "
+            read -r INSTALL_ANSWER || INSTALL_ANSWER="y"
             INSTALL_ANSWER="${INSTALL_ANSWER,,}"
-            if [ "$INSTALL_ANSWER" = "y" ] || [ "$INSTALL_ANSWER" = "yes" ]; then
+            if [ -z "$INSTALL_ANSWER" ] || [ "$INSTALL_ANSWER" = "y" ] || [ "$INSTALL_ANSWER" = "yes" ]; then
                 if [ -n "${MANAGER}" ]; then
                     echo "[INFO] Executando instalador do sistema: ${MANAGER} ${PKGS_TO_INSTALL[*]}"
                     case "${MANAGER}" in
@@ -218,6 +218,24 @@ export PYTHONPATH="${PYTHONPATH:-}:$SCRIPT_DIR"
 
 if ! (cd "$SCRIPT_DIR" && "$PYTHON_BIN" -c "import notohiis_core") >/dev/null 2>&1; then
     echo "[INFO] Core nativo (Rust) não compilado."
+    if ! command -v cargo >/dev/null 2>&1 && [ -x "$HOME/.cargo/bin/cargo" ]; then
+        export PATH="$HOME/.cargo/bin:$PATH"
+    fi
+    if ! command -v cargo >/dev/null 2>&1; then
+        if command -v curl >/dev/null 2>&1; then
+            echo "[INFO] Rust não encontrado — instalando via rustup (não pede senha)..."
+            if curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path; then
+                export PATH="$HOME/.cargo/bin:$PATH"
+                echo "[OK] Rust instalado em $HOME/.cargo."
+            else
+                echo "[AVISO] Não foi possível instalar o Rust automaticamente." >&2
+                echo "[DICA] Instale pelo seu gerenciador (ex.: pacman -S rust) ou por https://rustup.rs" >&2
+            fi
+        else
+            echo "[AVISO] curl ausente: não dá para instalar o Rust automaticamente." >&2
+            echo "[DICA] Instale o Rust manualmente: https://rustup.rs" >&2
+        fi
+    fi
     if command -v cargo >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/core/native/build.sh" ]; then
         echo "[INFO] Compilando o core nativo (a primeira vez pode demorar)..."
         bash "$SCRIPT_DIR/core/native/build.sh" || true

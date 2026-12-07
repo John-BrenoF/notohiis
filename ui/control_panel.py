@@ -18,6 +18,7 @@ from typing import Optional
 from notohiis_core import AppContext
 from notohiis_core import BufferManager
 from notohiis_core import SessionManager
+from core.plugin_registry import ORIGEM_BLOCO, ORIGEM_CORE, ORIGEM_USUARIO
 from infor_app.reader import get_infor
 
 try:
@@ -27,6 +28,18 @@ except (ImportError, AttributeError):
 
 # Raiz do repositório (resolvida a partir deste arquivo, não do cwd).
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+SECOES_DE_PLUGIN = (
+    (ORIGEM_CORE, "Core", "#61afef"),
+    (ORIGEM_USUARIO, "Usuário", "#98c379"),
+    (ORIGEM_BLOCO, "Blocos NTH", "#c678dd"),
+)
+
+ROTULO_DE_ORIGEM = {
+    ORIGEM_CORE: "core",
+    ORIGEM_USUARIO: ".py",
+    ORIGEM_BLOCO: "NTH",
+}
 
 class ControlPanel(ctk.CTkToplevel):
     """Painel central de controle para configurações e plugins."""
@@ -304,19 +317,25 @@ class ControlPanel(ctk.CTkToplevel):
     def _build_plugins_page(self):
         page = ctk.CTkFrame(self.content_area, fg_color="transparent")
         page.grid_columnconfigure(0, weight=1)
-        page.grid_rowconfigure(2, weight=1)
+        page.grid_rowconfigure(3, weight=1)
         self._pages["plugins"] = page
 
         ctk.CTkLabel(
-            page, text="Plugins Ativos",
+            page, text="Plugins",
             font=("Segoe UI", 22, "bold"), text_color="#ffffff"
         ).grid(row=0, column=0, sticky="w", pady=(0, 4))
         ctk.CTkLabel(
             page,
-            text="Plugins carregados pelo sistema.",
+            text="Ative e desative plugins. O núcleo (Core) fica sempre ativo.",
             font=("Segoe UI", 11),
             text_color="#6b6f87",
-        ).grid(row=1, column=0, sticky="w", pady=(0, 16))
+        ).grid(row=1, column=0, sticky="w", pady=(0, 4))
+        ctk.CTkLabel(
+            page,
+            text="As mudanças valem na próxima inicialização.",
+            font=("Segoe UI", 11),
+            text_color="#6b6f87",
+        ).grid(row=2, column=0, sticky="w", pady=(0, 16))
 
         # ScrollableFrame que usa todo o espaço disponível
         self.scroll_plugins = ctk.CTkScrollableFrame(
@@ -328,10 +347,10 @@ class ControlPanel(ctk.CTkToplevel):
             scrollbar_button_color="#2f2f3a",
             scrollbar_button_hover_color="#4f546c",
         )
-        self.scroll_plugins.grid(row=2, column=0, sticky="nsew")
+        self.scroll_plugins.grid(row=3, column=0, sticky="nsew")
         self.scroll_plugins.grid_columnconfigure(0, weight=1)
 
-        self._load_plugins()
+        self._render_plugins()
 
     # ─────────────────────────── página: sobre ───────────────────────────────
 
@@ -475,81 +494,90 @@ class ControlPanel(ctk.CTkToplevel):
     def _open_current_theme(self):
         self._open_config(self._get_theme_path(self.selected_theme))
 
-    def _load_plugins(self):
-        base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-        paths = {
-            "Core": os.path.join(base_dir, "core", "core_plugin"),
-            "User": os.path.join(base_dir, "plugins"),
-        }
+    def _render_plugins(self):
+        entradas = self.ctx.plugin_registry.listar()
 
-        found = False
-        for label, p in paths.items():
-            if not os.path.exists(p):
-                continue
-
-            # Cabeçalho de seção
-            section_color = "#61afef" if label == "Core" else "#98c379"
-            section_frame = ctk.CTkFrame(
-                self.scroll_plugins, fg_color="#1e1f28", corner_radius=10
-            )
-            section_frame.pack(fill="x", padx=8, pady=(10, 4))
-            ctk.CTkLabel(
-                section_frame,
-                text=f"  {label}",
-                font=("Segoe UI", 10, "bold"),
-                text_color=section_color,
-            ).pack(anchor="w", padx=12, pady=6)
-
-            items = [
-                i for i in sorted(os.listdir(p))
-                if not i.startswith("__") and i != "init.py"
-            ]
-
-            if not items:
-                ctk.CTkLabel(
-                    self.scroll_plugins,
-                    text="  Nenhum plugin nesta categoria",
-                    font=("Segoe UI", 11), text_color="#3d3f52"
-                ).pack(anchor="w", padx=20, pady=4)
-                continue
-
-            for item in items:
-                found = True
-                name = item.replace(".py", "")
-                is_py = item.endswith(".py")
-
-                row = ctk.CTkFrame(
-                    self.scroll_plugins,
-                    fg_color="#18181d",
-                    corner_radius=8,
-                    border_width=1,
-                    border_color="#2b2b35",
-                    height=44,
-                )
-                row.pack(fill="x", padx=8, pady=3)
-                row.pack_propagate(False)
-
-                # Dot de status
-                dot = ctk.CTkFrame(row, fg_color=section_color, corner_radius=4, width=6, height=6)
-                dot.pack(side="left", padx=(14, 0))
-
-                ctk.CTkLabel(
-                    row, text=name,
-                    font=("Segoe UI", 12), text_color="#d3d5df"
-                ).pack(side="left", padx=12)
-
-                badge_text = ".py" if is_py else "pkg"
-                ctk.CTkLabel(
-                    row,
-                    text=badge_text,
-                    font=("Segoe UI", 9),
-                    text_color="#3d3f52",
-                ).pack(side="right", padx=14)
-
-        if not found:
+        if not entradas:
             ctk.CTkLabel(
                 self.scroll_plugins,
                 text="Nenhum plugin detectado.",
                 font=("Segoe UI", 12),
                 text_color="#3d3f52",
             ).pack(pady=30)
+            return
+
+        for origem, titulo, cor in SECOES_DE_PLUGIN:
+            itens = [entrada for entrada in entradas if entrada.origem == origem]
+            if not itens:
+                continue
+            self._render_plugin_section(titulo, cor)
+            for entrada in itens:
+                self._render_plugin_row(entrada, cor)
+
+    def _render_plugin_section(self, titulo: str, cor: str):
+        section_frame = ctk.CTkFrame(
+            self.scroll_plugins, fg_color="#1e1f28", corner_radius=10
+        )
+        section_frame.pack(fill="x", padx=8, pady=(10, 4))
+        ctk.CTkLabel(
+            section_frame,
+            text=f"  {titulo}",
+            font=("Segoe UI", 10, "bold"),
+            text_color=cor,
+        ).pack(anchor="w", padx=12, pady=6)
+
+    def _render_plugin_row(self, entrada, cor: str):
+        row = ctk.CTkFrame(
+            self.scroll_plugins,
+            fg_color="#18181d",
+            corner_radius=8,
+            border_width=1,
+            border_color="#2b2b35",
+            height=44,
+        )
+        row.pack(fill="x", padx=8, pady=3)
+        row.pack_propagate(False)
+
+        # Dot de status
+        dot = ctk.CTkFrame(row, fg_color=cor, corner_radius=4, width=6, height=6)
+        dot.pack(side="left", padx=(14, 0))
+
+        ctk.CTkLabel(
+            row, text=entrada.nome,
+            font=("Segoe UI", 12), text_color="#d3d5df"
+        ).pack(side="left", padx=12)
+
+        if entrada.pode_alterar:
+            self._build_plugin_switch(row, entrada).pack(side="right", padx=(8, 14))
+
+        ctk.CTkLabel(
+            row,
+            text=ROTULO_DE_ORIGEM[entrada.origem],
+            font=("Segoe UI", 9),
+            text_color="#3d3f52",
+        ).pack(side="right", padx=(14, 0))
+
+    def _build_plugin_switch(self, master, entrada):
+        variavel = tk.BooleanVar(value=entrada.habilitado)
+
+        return ctk.CTkSwitch(
+            master,
+            text="",
+            variable=variavel,
+            onvalue=True,
+            offvalue=False,
+            width=44,
+            fg_color="#2b2b35",
+            progress_color="#98c379",
+            button_color="#6b6f87",
+            command=lambda: self._on_plugin_toggled(entrada, variavel),
+        )
+
+    def _on_plugin_toggled(self, entrada, variavel):
+        registrado = self.ctx.plugin_registry.definir_ativacao(
+            entrada.origem, entrada.nome, bool(variavel.get())
+        )
+        if not registrado:
+            variavel.set(
+                self.ctx.plugin_registry.ativado(entrada.origem, entrada.nome)
+            )
