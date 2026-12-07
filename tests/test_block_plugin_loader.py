@@ -1,16 +1,22 @@
 from block_plugin_loader import load_block_plugins
 from conftest import RAIZ
+from core.plugin_registry import ORIGEM_BLOCO, PluginRegistry
 from utilidades import rodar_em_subprocesso
 
-PLUGIN_DEMO = (
-    "class BlocoDemo:\n"
-    "    def __init__(self, ctx):\n"
-    "        self.ctx = ctx\n"
-    "\n"
-    "\n"
-    "def setup(ctx):\n"
-    "    ctx.external_plugins.append(BlocoDemo(ctx))\n"
-)
+
+def _plugin_demo(nome_classe):
+    return (
+        f"class {nome_classe}:\n"
+        "    def __init__(self, ctx):\n"
+        "        self.ctx = ctx\n"
+        "\n"
+        "\n"
+        "def setup(ctx):\n"
+        f"    ctx.external_plugins.append({nome_classe}(ctx))\n"
+    )
+
+
+PLUGIN_DEMO = _plugin_demo("BlocoDemo")
 
 
 class ContextoFake:
@@ -102,6 +108,23 @@ def test_bloco_rust_com_biblioteca_compilada_tenta_carregar(tmp_path, capsys):
     saida = capsys.readouterr().out
     assert "extensão Rust não compilada" not in saida
     assert "[BLOCO] Falha ao carregar NTH-rust" in saida
+
+
+def test_bloco_desativado_nao_e_carregado(tmp_path):
+    pasta_plugins = tmp_path / "plugins"
+    pasta_plugins.mkdir()
+    _cria_bloco_python(pasta_plugins, "NTH-desligado", _plugin_demo("BlocoDesligado"))
+    _cria_bloco_python(pasta_plugins, "NTH-ligado", _plugin_demo("BlocoLigado"))
+
+    registro = PluginRegistry(str(tmp_path))
+    assert registro.definir_ativacao(ORIGEM_BLOCO, "NTH-desligado", False) is True
+
+    contexto = ContextoFake()
+    contexto.plugin_registry = registro
+    load_block_plugins(contexto, pasta_plugins=pasta_plugins)
+
+    carregados = [type(plugin).__name__ for plugin in contexto.external_plugins]
+    assert carregados == ["BlocoLigado"]
 
 
 def test_main_carrega_blocos_apos_plugins_avulsos():

@@ -10,14 +10,18 @@ except ModuleNotFoundError as erro:
         "Core nativo (Rust) não compilado — rode: bash core/native/build.sh"
     ) from erro
 
-notohiis_core.set_project_root(os.path.dirname(os.path.abspath(__file__)))
+RAIZ_DO_PROJETO = os.path.dirname(os.path.abspath(__file__))
+notohiis_core.set_project_root(RAIZ_DO_PROJETO)
 
 from ui.window import MainWindow
 from notohiis_core import AppContext
 from notohiis_core import AutocompleteEngine
 from block_plugin_loader import load_block_plugins
+from core.plugin_registry import PASTA_USUARIO, PluginRegistry
 
 PLUGIN_LOAD_DELAY_MS = 150
+
+AppContext().plugin_registry = PluginRegistry(RAIZ_DO_PROJETO)
 
 def load_plugins():
     ctx = AppContext()
@@ -56,22 +60,20 @@ def load_plugins():
 
 def load_external_plugins():
     ctx = AppContext()
-    plugins_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugins")
+    plugins_dir = os.path.join(RAIZ_DO_PROJETO, PASTA_USUARIO)
 
-    if not os.path.exists(plugins_dir):
-        return
-
-    for filename in os.listdir(plugins_dir):
-        if filename.endswith(".py") and filename != "__init__.py":
-            module_name = f"plugins.{filename[:-3]}"
-            try:
-                spec = importlib.util.spec_from_file_location(module_name, os.path.join(plugins_dir, filename))
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                if hasattr(module, "setup"):
-                    module.setup(ctx)
-            except Exception as e:
-                print(f"[PLUGIN] Falha ao carregar {filename}: {e}")
+    for nome in ctx.plugin_registry.modulos_de_usuario_ativos():
+        module_name = f"plugins.{nome}"
+        try:
+            spec = importlib.util.spec_from_file_location(
+                module_name, os.path.join(plugins_dir, f"{nome}.py")
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            if hasattr(module, "setup"):
+                module.setup(ctx)
+        except Exception as e:
+            print(f"[PLUGIN] Falha ao carregar {nome}.py: {e}")
 
     load_block_plugins(ctx)
 

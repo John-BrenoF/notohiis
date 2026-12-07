@@ -12,6 +12,7 @@ htmlcov/
 .DS_Store
 Thumbs.db
 .session_config
+.plugin_activation
 Novo Arquivo
 core/cacheuser/
 ui/tasile

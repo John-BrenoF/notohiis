@@ -2,21 +2,11 @@ import importlib.machinery
 import importlib.util
 import os
 
-PREFIXO_BLOCO = "NTH-"
+from core.plugin_registry import ORIGEM_BLOCO, pastas_de_bloco
+
 ARQUIVO_BLOCO_PYTHON = "plugin.py"
 ARQUIVO_BLOCO_RUST = "Cargo.toml"
 PASTA_RELEASE_RUST = os.path.join("target", "release")
-
-
-def _subpastas_de_bloco(pasta_plugins):
-    if not os.path.isdir(pasta_plugins):
-        return []
-    return sorted(
-        nome
-        for nome in os.listdir(pasta_plugins)
-        if nome.startswith(PREFIXO_BLOCO)
-        and os.path.isdir(os.path.join(pasta_plugins, nome))
-    )
 
 
 def _biblioteca_rust_compilada(caminho_bloco):
@@ -74,12 +64,21 @@ def _setup_do_bloco(modulo):
     return setup
 
 
+def _bloco_ativado(ctx, nome_bloco):
+    plugin_registry = getattr(ctx, "plugin_registry", None)
+    if plugin_registry is None:
+        return True
+    return plugin_registry.ativado(ORIGEM_BLOCO, nome_bloco)
+
+
 def load_block_plugins(ctx, pasta_plugins=None):
     if pasta_plugins is None:
         pasta_plugins = os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "plugins"
         )
-    for nome_bloco in _subpastas_de_bloco(pasta_plugins):
+    for nome_bloco in pastas_de_bloco(pasta_plugins):
+        if not _bloco_ativado(ctx, nome_bloco):
+            continue
         caminho_bloco = os.path.join(pasta_plugins, nome_bloco)
         try:
             caminho_entrada = _entrada_do_bloco(caminho_bloco)
