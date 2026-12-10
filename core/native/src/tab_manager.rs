@@ -107,6 +107,7 @@ impl TabManager {
         content: Option<String>,
         set_active: bool,
     ) -> PyResult<Py<Tab>> {
+        let inicio = std::time::Instant::now();
         let tem_caminho = path.as_deref().map(|p| !p.is_empty()).unwrap_or(false);
         let conteudo = match content {
             Some(conteudo) => conteudo,
@@ -127,12 +128,21 @@ impl TabManager {
         let mut estado = self.estado.lock().unwrap();
         let tab_id = estado.next_id;
         estado.next_id += 1;
+        let detalhe = format!("aba {}", titulo);
         let tab = Py::new(
             py,
             Tab { id: tab_id, path, content: conteudo, title: titulo, is_dirty: false },
         )?;
         estado.tabs.push(tab.clone_ref(py));
         drop(estado);
+
+        crate::activity_log::gravar(
+            "abriu",
+            "okay",
+            inicio.elapsed().as_secs_f64(),
+            &detalhe,
+            "+",
+        );
 
         if set_active {
             self.select_tab(py, tab_id);
@@ -258,6 +268,7 @@ impl TabManager {
             return false;
         }
 
+        let detalhe = format!("aba {}", alvo.bind(py).borrow().title);
         estado.tabs.retain(|tab| tab.bind(py).borrow().id != tab_id);
         if estado.active_tab_id == Some(tab_id) {
             estado.active_tab_id = estado
@@ -265,6 +276,8 @@ impl TabManager {
                 .last()
                 .map(|tab| tab.bind(py).borrow().id);
         }
+
+        crate::activity_log::gravar("alterou", "okay", 0.0, &detalhe, "-");
         true
     }
 

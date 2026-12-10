@@ -31,6 +31,25 @@ pub fn ler_arquivo(file_path: &str) -> String {
 }
 
 pub fn salvar_arquivo(file_path: &str, content: &str) -> bool {
+    let inicio = std::time::Instant::now();
+    let salvo = gravar_em_disco(file_path, content);
+    let duracao = inicio.elapsed().as_secs_f64();
+    let estado = if salvo { "okay" } else { "falha" };
+    crate::activity_log::gravar(
+        "salvando",
+        estado,
+        duracao,
+        &format!(
+            "arquivo {} ({} bytes)",
+            runtime::basename(file_path),
+            content.len()
+        ),
+        if salvo { "~" } else { "!" },
+    );
+    salvo
+}
+
+fn gravar_em_disco(file_path: &str, content: &str) -> bool {
     let caminho = Path::new(file_path);
     let pai = caminho.parent().map(|p| p.as_os_str().to_owned());
 

@@ -84,8 +84,10 @@ impl LSPClient {
     }
 
     pub fn start(&self, py: Python<'_>) -> PyResult<()> {
+        let inicio = std::time::Instant::now();
         let Some(executavel) = self.server_command.first() else {
             println!("[LSP] Erro ao iniciar servidor: comando vazio");
+            crate::activity_log::gravar("lsp", "erro", 0.0, "servidor sem comando", "!");
             return Ok(());
         };
 
@@ -110,15 +112,36 @@ impl LSPClient {
                 thread::spawn(move || laço_leitura(stdout, compartilhado));
 
                 println!("[LSP] Servidor iniciado: {}", self.server_command.join(" "));
+                crate::activity_log::gravar(
+                    "lsp",
+                    "infor",
+                    inicio.elapsed().as_secs_f64(),
+                    &format!("iniciado {}", self.server_command.join(" ")),
+                    "+",
+                );
             }
             Err(erro) if erro.kind() == std::io::ErrorKind::NotFound => {
                 println!(
                     "[LSP] Servidor '{}' não encontrado. Autocompletar inteligente desativado.",
                     executavel
                 );
+                crate::activity_log::gravar(
+                    "lsp",
+                    "erro",
+                    inicio.elapsed().as_secs_f64(),
+                    &format!("não encontrado: {}", executavel),
+                    "!",
+                );
             }
             Err(erro) => {
                 println!("[LSP] Erro ao iniciar servidor: {}", erro);
+                crate::activity_log::gravar(
+                    "lsp",
+                    "erro",
+                    inicio.elapsed().as_secs_f64(),
+                    &format!("falha ao iniciar: {}", erro),
+                    "!",
+                );
             }
         }
         Ok(())
@@ -197,6 +220,13 @@ impl LSPClient {
             unsafe {
                 libc::kill(pid, libc::SIGTERM);
             }
+            crate::activity_log::gravar(
+                "lsp",
+                "infor",
+                0.0,
+                &format!("encerrado {}", self.server_command.join(" ")),
+                "-",
+            );
         }
     }
 }

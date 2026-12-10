@@ -10,6 +10,7 @@ import os
 import customtkinter as ctk
 import tkinter as tk
 from tkinter import filedialog
+from notohiis_core import ActivityLog
 from notohiis_core import AppContext
 from notohiis_core import BufferManager
 from notohiis_core import FileManager
@@ -137,11 +138,13 @@ class ShortcutManager:
                 # When sidebar is hidden, the editor should take full width
                 ctx.window.grid_columnconfigure(0, weight=0) # Sidebar column
                 ctx.window.grid_columnconfigure(1, weight=1) # Editor column
+                ActivityLog.record("escondeu sidebar", "infor", 0.0, "atalho", "-")
             else:
                 ctx.sidebar.grid(row=0, column=0, sticky="nsew", rowspan=2)
                 # When sidebar is shown, it takes its width, editor takes rest
                 ctx.window.grid_columnconfigure(0, weight=0) # Sidebar column (fixed width by widget)
                 ctx.window.grid_columnconfigure(1, weight=1) # Editor column
+                ActivityLog.record("exibiu", "infor", 0.0, "sidebar", "+")
             ctx.window.update_idletasks() # Force redraw of the main window layout
         return "break" # Stop event propagation
 
@@ -242,14 +245,22 @@ class ShortcutManager:
             dialog.title("Descartar Alterações")
             dialog.attributes("-topmost", True)
             ShortcutManager._center_window(dialog, 350, 150)
+            ActivityLog.record("questionando", "alerta", 0.0, "descartar alterações", "=")
 
             ctk.CTkLabel(dialog, text="Alterações não salvas serão perdidas.\nContinuar?", pady=20).pack()
 
             btn_frame = ctk.CTkFrame(dialog, fg_color="transparent")
             btn_frame.pack(pady=10)
 
-            ctk.CTkButton(btn_frame, text="Sim", width=100, command=lambda: [dialog.destroy(), proceed()]).pack(side="left", padx=10)
-            ctk.CTkButton(btn_frame, text="Não", width=100, fg_color="gray", command=dialog.destroy).pack(side="left", padx=10)
+            ctk.CTkButton(btn_frame, text="Sim", width=100, command=lambda: [
+                dialog.destroy(),
+                ActivityLog.record("descartando", "infor", 0.0, "novo buffer", "-"),
+                proceed(),
+            ]).pack(side="left", padx=10)
+            ctk.CTkButton(btn_frame, text="Não", width=100, fg_color="gray", command=lambda: [
+                dialog.destroy(),
+                ActivityLog.record("descartando", "infor", 0.0, "cancelado", "="),
+            ]).pack(side="left", padx=10)
             return "break"
 
         proceed()
@@ -261,6 +272,7 @@ class ShortcutManager:
 
         ctx = AppContext()
         HelpWindow(ctx.window)
+        ActivityLog.record("exibiu", "infor", 0.0, "janela de ajuda", "+")
 
     @staticmethod
     def open_git(event=None):
@@ -270,6 +282,9 @@ class ShortcutManager:
                 ctx.git_plugin.open_panel()
             except Exception as e:
                 print(f"[GIT] Falha ao abrir o painel: {e}")
+                ActivityLog.record("falha", "falha", 0.0, f"painel git: {e}", "!")
+            else:
+                ActivityLog.record("exibiu", "infor", 0.0, "painel git", "+")
         return "break"
 
     @staticmethod
@@ -277,15 +292,18 @@ class ShortcutManager:
         from ui.control_panel import ControlPanel
         ctx = AppContext()
         ControlPanel(ctx.window)
+        ActivityLog.record("exibiu", "infor", 0.0, "painel de controle", "+")
 
     @staticmethod
     def open_quick_access(event=None):
         from ui.quick_access import QuickAccess
         QuickAccess(AppContext().window)
+        ActivityLog.record("exibiu", "infor", 0.0, "acesso rápido", "+")
 
     @staticmethod
     def open_file_name_search(event=None):
         ctx = AppContext()
         if ctx.sidebar and hasattr(ctx.sidebar, "open_file_name_search"):
+            ActivityLog.record("exibiu", "infor", 0.0, "busca de arquivo", "+")
             return ctx.sidebar.open_file_name_search(event)
         return "break"

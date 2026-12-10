@@ -14,6 +14,7 @@ KEEP=(
     "infor_app/musics"
     ".session_config"
     ".plugin_activation"
+    "logs"
     "Novo Arquivo"
 )
 
@@ -80,6 +81,10 @@ modo="gui"
 if [ "${1:-}" = "--tui" ]; then
     modo="tui"
     shift
+fi
+
+if [ "${1:-}" = "--log" ]; then
+    exec python3 "$STATE/main.py" "$@"
 fi
 
 if [ "$modo" = "tui" ]; then

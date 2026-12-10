@@ -1,3 +1,4 @@
+mod activity_log;
 mod app_context;
 mod autocomplete;
 mod buffer;
@@ -45,6 +46,7 @@ fn notohiis_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     lsp_client::register(&m)?;
     autocomplete::register(&m)?;
     app_context::register(&m)?;
+    activity_log::register(&m)?;
 
     m.add_function(wrap_pyfunction!(set_project_root, m)?)?;
     m.add_function(wrap_pyfunction!(get_project_root, m)?)?;

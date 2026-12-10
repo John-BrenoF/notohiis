@@ -3,6 +3,7 @@ import os
 import sys
 
 from notohiis_core import (
+    ActivityLog,
     CONTENT_CHANGED,
     FILE_CHANGED,
     LINE_NUMBERS_REDRAWN,
@@ -153,9 +154,11 @@ class Depurador:
             )
         except Exception as erro:
             self._mensagem(f"[depuração] falha ao iniciar: {erro}\n")
+            ActivityLog.record("tool-nth", "erro", 0.0, f"início: {erro}", "!")
             return
         if not iniciado:
             self._mensagem("[depuração] a sessão não iniciou\n")
+            ActivityLog.record("tool-nth", "alerta", 0.0, "sessão não iniciou", "!")
             return
         self.ativo = True
         self.quadro_selecionado = 0
@@ -163,6 +166,9 @@ class Depurador:
         self._mudar_estado("executando")
         self._status(f"Executando {os.path.basename(arquivo)}")
         self._mensagem(f"[depuração] iniciando {arquivo}\n")
+        ActivityLog.record(
+            "tool-nth", "infor", 0.0, f"sessão {os.path.basename(arquivo)}", "+"
+        )
 
     def continuar_ou_iniciar(self, _evento=None):
         try:
@@ -193,6 +199,7 @@ class Depurador:
                 print(f"[TOOL-NTH] {erro}")
             self._encerrar_sessao("interrompido")
             self._mensagem("[depuração] sessão interrompida\n")
+            ActivityLog.record("tool-nth", "infor", 0.0, "sessão parada", "-")
         return "break"
 
     def passo_sobre(self, _evento=None):
@@ -210,8 +217,10 @@ class Depurador:
         try:
             getattr(self.sessao, metodo)()
             self._apos_retomada()
+            ActivityLog.record("tool-nth", "infor", 0.0, metodo, "~")
         except Exception as erro:
             self._mensagem(f"[depuração] erro: {erro}\n")
+            ActivityLog.record("tool-nth", "erro", 0.0, f"{metodo}: {erro}", "!")
         return "break"
 
     def _apos_retomada(self):
@@ -393,14 +402,26 @@ class Depurador:
         if linha not in validas:
             self._mensagem(f"[depuração] a linha {linha} não aceita breakpoint\n")
             self.marcadores.desenhar()
+            ActivityLog.record(
+                "tool-nth", "alerta", 0.0, f"linha {linha} inválida", "!"
+            )
             return
+        existia = linha in self.pontos_do_arquivo(arquivo)
         try:
             self.sessao.alternar_ponto(arquivo, linha)
         except Exception as erro:
             self._mensagem(f"[depuração] {erro}\n")
+            ActivityLog.record("tool-nth", "erro", 0.0, f"breakpoint: {erro}", "!")
             return
         self.marcadores.desenhar()
         self._atualizar_pontos()
+        ActivityLog.record(
+            "tool-nth",
+            "infor",
+            0.0,
+            f"breakpoint {os.path.basename(arquivo)}:{linha}",
+            "-" if existia else "+",
+        )
 
     def remover_ponto(self, arquivo, linha):
         try:

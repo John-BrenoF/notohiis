@@ -11,11 +11,31 @@ import json
 import os
 import subprocess
 import threading
+import time
 from typing import List, Optional, Tuple
 
+from notohiis_core import ActivityLog
 from notohiis_core import AppContext
 from notohiis_core import SessionManager
 from notohiis_core import ThemeManager
+
+GIT_MUTADORES = frozenset((
+    "add", "branch", "cherry-pick", "checkout", "clone", "commit", "init",
+    "merge", "mv", "pull", "push", "rebase", "reset", "restore", "rm", "stash",
+    "switch", "tag",
+))
+GIT_CRIA = frozenset(("add", "branch", "clone", "commit", "init", "tag"))
+GIT_REMOVE = frozenset(("reset", "restore", "rm"))
+
+
+def _sinal_do_git(comando: str, ok: bool) -> str:
+    if not ok:
+        return "!"
+    if comando in GIT_CRIA:
+        return "+"
+    if comando in GIT_REMOVE:
+        return "-"
+    return "~"
 
 
 class GitPlugin:
@@ -102,6 +122,7 @@ class GitPlugin:
         root = root or self.ctx.project_root
         if not root:
             return False, "Nenhuma pasta aberta."
+        inicio = time.perf_counter()
         try:
             proc = subprocess.run(["git", *args], cwd=root,
                                   capture_output=True, text=True)
@@ -113,8 +134,23 @@ class GitPlugin:
         out = (proc.stdout or "").rstrip("\n\r")
         err = (proc.stderr or "").rstrip("\n\r")
         if proc.returncode != 0:
-            return False, (err or out or f"git {' '.join(args)} falhou.").strip()
-        return True, out
+            resultado = (False, (err or out or f"git {' '.join(args)} falhou.").strip())
+        else:
+            resultado = (True, out)
+        self._registrar_comando(args, resultado[0], time.perf_counter() - inicio)
+        return resultado
+
+    def _registrar_comando(self, args: List[str], ok: bool, duracao: float) -> None:
+        comando = args[0] if args else ""
+        if comando not in GIT_MUTADORES:
+            return
+        ActivityLog.record(
+            "GIT - branch" if comando == "branch" else "git",
+            "okay" if ok else "falha",
+            duracao,
+            "git " + " ".join(args),
+            _sinal_do_git(comando, ok),
+        )
 
     def is_git_repo(self, path: str) -> bool:
         if not path:

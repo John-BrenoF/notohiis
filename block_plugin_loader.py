@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import os
+import time
 
 from core.plugin_registry import ORIGEM_BLOCO, pastas_de_bloco
 
@@ -72,6 +73,8 @@ def _bloco_ativado(ctx, nome_bloco):
 
 
 def load_block_plugins(ctx, pasta_plugins=None):
+    from notohiis_core import ActivityLog
+
     if pasta_plugins is None:
         pasta_plugins = os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "plugins"
@@ -80,6 +83,7 @@ def load_block_plugins(ctx, pasta_plugins=None):
         if not _bloco_ativado(ctx, nome_bloco):
             continue
         caminho_bloco = os.path.join(pasta_plugins, nome_bloco)
+        inicio = time.perf_counter()
         try:
             caminho_entrada = _entrada_do_bloco(caminho_bloco)
             if caminho_entrada.endswith(".py"):
@@ -93,3 +97,10 @@ def load_block_plugins(ctx, pasta_plugins=None):
             setup(ctx)
         except Exception as erro:
             print(f"[BLOCO] Falha ao carregar {nome_bloco}: {erro}")
+            ActivityLog.record_plugin_load(
+                "bloco", nome_bloco, time.perf_counter() - inicio, erro
+            )
+        else:
+            ActivityLog.record_plugin_load(
+                "bloco", nome_bloco, time.perf_counter() - inicio
+            )
