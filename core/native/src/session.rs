@@ -67,18 +67,28 @@ impl SessionManager {
             .unwrap_or_default();
 
         let alvo = serde_json::Value::String(project_root.clone());
+        let era_conhecido = recentes.iter().any(|item| item == &alvo);
         if let Some(posicao) = recentes.iter().position(|item| item == &alvo) {
             recentes.remove(posicao);
         }
         recentes.insert(0, alvo);
         recentes.truncate(MAX_RECENT);
 
+        let detalhe = format!("projeto {}", project_root);
         data["last_project_root"] = serde_json::Value::String(project_root);
         data["recent_projects"] = serde_json::Value::Array(recentes);
 
         if let Ok(conteudo) = serde_json::to_string(&data) {
             let _ = fs::write(caminho, conteudo);
         }
+
+        crate::activity_log::gravar(
+            if era_conhecido { "recente" } else { "novo projeto" },
+            "okay",
+            0.0,
+            &detalhe,
+            if era_conhecido { "=" } else { "+" },
+        );
     }
 
     #[staticmethod]

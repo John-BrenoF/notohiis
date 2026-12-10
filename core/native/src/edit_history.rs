@@ -191,6 +191,7 @@ impl EditHistoryManager {
     }
 
     fn reproduzir(&self, py: Python<'_>, metodo: &str) -> PyResult<()> {
+        let inicio = std::time::Instant::now();
         let editor = {
             let mut estado = self.estado.lock().unwrap();
             if estado.is_replaying_history {
@@ -215,6 +216,14 @@ impl EditHistoryManager {
         }
 
         resultado?;
+
+        crate::activity_log::gravar(
+            if metodo == "undo" { "desfez" } else { "reefez" },
+            "okay",
+            inicio.elapsed().as_secs_f64(),
+            "histórico do texto",
+            "~",
+        );
 
         self.estado.lock().unwrap().chars_since_separator = 0;
         self.sincronizar_com_editor(py, &editor)

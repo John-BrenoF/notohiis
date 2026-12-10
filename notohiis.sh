@@ -11,15 +11,18 @@ PY_PKGS=(customtkinter markdown2 Pillow svglib reportlab opencv-python pyte text
 INSTALL_ALIAS=false
 SKIP_PIP=false
 FORCE_VENV=false
+LOG_MODE=false
+LOG_ARG=""
 
 usage(){
     cat <<EOF
-Uso: $(basename "$0") [--install-alias] [--skip-deps] [--force] [--help] [-- args]
+Uso: $(basename "$0") [--install-alias] [--skip-deps] [--force] [--log [N]] [--help] [-- args]
 
 Opções:
   --install-alias   Instala o alias 'nth' em ~/.bashrc e/ou ~/.zshrc
   --skip-deps       Pula a instalação/sincronização de pacotes Python
   --force           Recria o ambiente virtual mesmo que exista
+  --log [N]         Imprime as últimas N linhas do log de atividade e sai
   --help            Mostra esta ajuda
 EOF
 }
@@ -29,12 +32,26 @@ while [[ ${1:-} != "" ]]; do
         --install-alias) INSTALL_ALIAS=true; shift;;
         --skip-deps) SKIP_PIP=true; shift;;
         --force) FORCE_VENV=true; shift;;
+        --log)
+            LOG_MODE=true
+            SKIP_PIP=true
+            shift
+            if [ -n "${1:-}" ] && [[ "$1" != -* ]]; then
+                LOG_ARG="$1"
+                shift
+            fi
+            ;;
         --help|-h) usage; exit 0;;
         --) shift; break;;
         -*) echo "Opção desconhecida: $1"; usage; exit 1;;
         *) break;;
     esac
 done
+
+if [ "$LOG_MODE" = true ]; then
+    exec 3>&1
+    exec >/dev/null
+fi
 
 if command -v python3 >/dev/null 2>&1; then
     PYTHON_EXEC=python3
@@ -250,6 +267,11 @@ if ! (cd "$SCRIPT_DIR" && "$PYTHON_BIN" -c "import notohiis_core") >/dev/null 2>
 fi
 
 cd "$SCRIPT_DIR"
+
+if [ "$LOG_MODE" = true ]; then
+    exec >&3
+    exec "$PYTHON_BIN" "$SCRIPT_DIR/main.py" --log ${LOG_ARG:+"$LOG_ARG"}
+fi
 
 echo "[SUCCESS] Ambiente pronto. Iniciando Notohiis..."
 

@@ -13,6 +13,7 @@ htmlcov/
 Thumbs.db
 .session_config
 .plugin_activation
+logs/
 Novo Arquivo
 core/cacheuser/
 ui/tasile

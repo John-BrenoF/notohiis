@@ -222,52 +222,75 @@ impl FileManager {
 
     #[staticmethod]
     fn create_file(path: String) -> bool {
-        let pai = Path::new(&path).parent().map(|p| p.as_os_str().to_owned());
+        let inicio = Instant::now();
+        let criado: bool = (|| {
+            let pai = Path::new(&path).parent().map(|p| p.as_os_str().to_owned());
 
-        let diretorio = match pai {
-            Some(pai) if pai.is_empty() => {
-                println!("[FileManager] Erro ao criar arquivo '{}': arquivo sem diretório", path);
-                return false;
-            }
-            Some(pai) => Path::new(&pai).to_path_buf(),
-            None => {
-                println!("[FileManager] Erro ao criar arquivo '{}': caminho inválido", path);
-                return false;
-            }
-        };
+            let diretorio = match pai {
+                Some(pai) if pai.is_empty() => {
+                    println!("[FileManager] Erro ao criar arquivo '{}': arquivo sem diretório", path);
+                    return false;
+                }
+                Some(pai) => Path::new(&pai).to_path_buf(),
+                None => {
+                    println!("[FileManager] Erro ao criar arquivo '{}': caminho inválido", path);
+                    return false;
+                }
+            };
 
-        match fs::create_dir_all(&diretorio) {
-            Ok(()) => match fs::OpenOptions::new().write(true).create(true).truncate(true).open(&path) {
-                Ok(_) => true,
+            match fs::create_dir_all(&diretorio) {
+                Ok(()) => match fs::OpenOptions::new().write(true).create(true).truncate(true).open(&path) {
+                    Ok(_) => true,
+                    Err(erro) => {
+                        println!("[FileManager] Erro ao criar arquivo '{}': {}", path, erro);
+                        false
+                    }
+                },
                 Err(erro) => {
                     println!("[FileManager] Erro ao criar arquivo '{}': {}", path, erro);
                     false
                 }
-            },
-            Err(erro) => {
-                println!("[FileManager] Erro ao criar arquivo '{}': {}", path, erro);
-                false
             }
-        }
+        })();
+
+        crate::activity_log::gravar(
+            "alterou",
+            if criado { "okay" } else { "falha" },
+            inicio.elapsed().as_secs_f64(),
+            &format!("criou arquivo {}", crate::runtime::basename(&path)),
+            if criado { "+" } else { "!" },
+        );
+        criado
     }
 
     #[staticmethod]
     fn create_directory(path: String) -> bool {
-        match fs::create_dir_all(&path) {
+        let inicio = Instant::now();
+        let criado = match fs::create_dir_all(&path) {
             Ok(()) => true,
             Err(erro) => {
                 println!("[FileManager] Erro ao criar diretório '{}': {}", path, erro);
                 false
             }
-        }
+        };
+
+        crate::activity_log::gravar(
+            "alterou",
+            if criado { "okay" } else { "falha" },
+            inicio.elapsed().as_secs_f64(),
+            &format!("criou pasta {}", crate::runtime::basename(&path)),
+            if criado { "+" } else { "!" },
+        );
+        criado
     }
 
     #[staticmethod]
     fn rename_path(old_path: String, new_name: String) -> bool {
+        let inicio = Instant::now();
         let pai = Path::new(&old_path).parent().unwrap_or(Path::new(""));
         let destino = pai.join(&new_name);
 
-        match fs::rename(&old_path, &destino) {
+        let renomeado = match fs::rename(&old_path, &destino) {
             Ok(()) => true,
             Err(erro) => {
                 println!(
@@ -276,26 +299,54 @@ impl FileManager {
                 );
                 false
             }
-        }
+        };
+
+        crate::activity_log::gravar(
+            "alterou",
+            if renomeado { "okay" } else { "falha" },
+            inicio.elapsed().as_secs_f64(),
+            &format!(
+                "renomeou {} para {}",
+                crate::runtime::basename(&old_path),
+                new_name
+            ),
+            if renomeado { "~" } else { "!" },
+        );
+        renomeado
     }
 
     #[staticmethod]
     fn delete_path(path: String) -> bool {
+        let inicio = Instant::now();
         let alvo = Path::new(&path);
+        let era_diretorio = alvo.is_dir();
 
-        let resultado = if alvo.is_dir() {
+        let resultado = if era_diretorio {
             fs::remove_dir_all(alvo)
         } else {
             fs::remove_file(alvo)
         };
 
-        match resultado {
+        let removido = match resultado {
             Ok(()) => true,
             Err(erro) => {
                 println!("[FileManager] Erro ao excluir '{}': {}", path, erro);
                 false
             }
-        }
+        };
+
+        crate::activity_log::gravar(
+            "deletou",
+            if removido { "okay" } else { "falha" },
+            inicio.elapsed().as_secs_f64(),
+            &format!(
+                "{} {}",
+                if era_diretorio { "pasta" } else { "arquivo" },
+                crate::runtime::basename(&path)
+            ),
+            if removido { "-" } else { "!" },
+        );
+        removido
     }
 }
 
