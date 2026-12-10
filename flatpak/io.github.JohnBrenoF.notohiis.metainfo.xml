@@ -50,6 +50,7 @@
   </screenshots>
 
   <releases>
+    <release version="0.6-1" date="2026-12-09"/>
     <release version="0.5.0" date="2026-11-05"/>
   </releases>
 </component>
