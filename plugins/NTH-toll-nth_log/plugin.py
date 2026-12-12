@@ -26,11 +26,14 @@ class ActivityLogPanel:
         self.ctx = ctx
         self.frame = None
         self.conteudo = None
+        self.btn_todos = None
+        self.btn_erros = None
+        self.filtro_atual = "todos"
         self.altura_atual = ALTURA_DO_PAINEL
         self._drag_y = 0
         self._drag_altura = ALTURA_DO_PAINEL
         self._after_id = None
-        self._ultimo_texto = None
+        self._ultimo_estado = None
         self._bind_shortcut()
 
     def _bind_shortcut(self):
@@ -45,6 +48,24 @@ class ActivityLogPanel:
         else:
             self.show()
         return "break"
+
+    def _selecionar_aba(self, modo):
+        if self.filtro_atual == modo:
+            return
+        self.filtro_atual = modo
+        self._atualizar_estilo_abas()
+        self._ultimo_estado = None
+        self.refresh()
+
+    def _atualizar_estilo_abas(self):
+        if self.btn_todos is None or self.btn_erros is None:
+            return
+        if self.filtro_atual == "todos":
+            self.btn_todos.configure(fg_color="#252836", text_color=COR_BRANCO)
+            self.btn_erros.configure(fg_color="transparent", text_color=COR_VERMELHO)
+        else:
+            self.btn_todos.configure(fg_color="transparent", text_color=COR_DO_ROTULO)
+            self.btn_erros.configure(fg_color="#2d1519", text_color=COR_VERMELHO)
 
     def _iniciar_redimensionamento(self, event):
         self._drag_y = event.y_root
@@ -66,46 +87,52 @@ class ActivityLogPanel:
         textbox.tag_config("vermelho", foreground=COR_VERMELHO)
         textbox.tag_config("branco", foreground=COR_BRANCO)
 
-    def _inserir_linha_colorida(self, textbox, linha):
-        if "|" in linha:
-            esq, dir_parte = linha.split("|", 1)
-            textbox.insert("end", esq, "azul")
-            textbox.insert("end", "|", "branco")
-            resto = dir_parte
-        else:
-            resto = linha
-
-        padrao = re.compile(
-            r"(\s+|[+\-!]|\[[^\]]+\]|\d+(?:\.\d+)?ms|'[^']*'|<[^>]+>)"
+    def _eh_erro(self, linha):
+        minuscula = linha.lower()
+        return (
+            linha.lstrip().startswith("!")
+            or "![falha" in minuscula
+            or "[erro]" in minuscula
+            or "[error]" in minuscula
+            or "[falha]" in minuscula
+            or "[crit]" in minuscula
         )
-        partes = [p for p in padrao.split(resto) if p]
 
-        for parte in partes:
-            if parte.isspace():
-                textbox.insert("end", parte, "branco")
-            elif parte == "+":
-                textbox.insert("end", parte, "verde")
-            elif parte in ("-", "!"):
-                textbox.insert("end", parte, "vermelho")
-            elif parte.startswith("[") and parte.endswith("]"):
-                low = parte.lower()
-                if "erro" in low or "falha" in low or "error" in low:
-                    textbox.insert("end", parte, "vermelho")
-                elif "aviso" in low or "warn" in low:
-                    textbox.insert("end", parte, "amarelo")
-                elif "okay" in low or "ok" in low:
-                    textbox.insert("end", parte, "verde")
-                else:
-                    textbox.insert("end", parte, "azul")
-            elif re.fullmatch(r"\d+(?:\.\d+)?ms", parte):
-                textbox.insert("end", parte, "amarelo")
-            elif parte.startswith("'") and parte.endswith("'"):
-                textbox.insert("end", parte, "verde")
-            elif parte.startswith("<") and parte.endswith(">"):
-                textbox.insert("end", parte, "azul")
-            else:
-                textbox.insert("end", parte, "branco")
+    def _formatar_e_inserir(self, textbox, linha):
+        match = re.match(
+            r"^\s*(\d{4}-\d{2}-\d{2}\s*/\s*\d{2}:\d{2}:\d{2})\s*\|\s*([+\-!])\[([^\]]+)\]\s*-\s*(\d+(?:\.\d+)?ms)\s*\[([^\]]+)\]\s*'([^']*)'(?:\s*<([^>]+)>)?(.*)$",
+            linha,
+        )
+        if not match:
+            cor = "vermelho" if self._eh_erro(linha) else "branco"
+            textbox.insert("end", linha + "\n", cor)
+            return
 
+        hora, sinal, acao, duracao, nivel, alvo, hash_id, extra = match.groups()
+        hora_limpa = re.sub(r"\s*/\s*", " ", hora).strip()
+        nivel_low = nivel.strip().lower()
+
+        if "erro" in nivel_low or "falha" in nivel_low or "error" in nivel_low or sinal == "!":
+            cor_nivel = "vermelho"
+            cor_sinal = "vermelho"
+        elif "aviso" in nivel_low or "warn" in nivel_low:
+            cor_nivel = "amarelo"
+            cor_sinal = "amarelo"
+        else:
+            cor_nivel = "verde"
+            cor_sinal = "verde" if sinal == "+" else "vermelho"
+
+        textbox.insert("end", f"{hora_limpa:<19}", "azul")
+        textbox.insert("end", "  ", "branco")
+        textbox.insert("end", sinal, cor_sinal)
+        textbox.insert("end", f" {acao:<16}", "branco")
+        textbox.insert("end", f" {duracao:>6}", "amarelo")
+        textbox.insert("end", f"  {nivel:<6}", cor_nivel)
+        textbox.insert("end", f"  {alvo}", "verde")
+        if hash_id:
+            textbox.insert("end", f"  #{hash_id}", "azul")
+        if extra and extra.strip():
+            textbox.insert("end", f"  {extra.strip()}", "branco")
         textbox.insert("end", "\n", "branco")
 
     def _agendar_atualizacao(self):
@@ -155,12 +182,42 @@ class ActivityLogPanel:
         alca.bind("<B1-Motion>", self._redimensionar)
 
         cabecalho = ctk.CTkFrame(
-            self.frame, height=26, corner_radius=0, fg_color=COR_DO_CABECALHO
+            self.frame, height=28, corner_radius=0, fg_color=COR_DO_CABECALHO
         )
         cabecalho.grid(row=1, column=0, sticky="ew")
+
         ctk.CTkLabel(
             cabecalho, text="LOG", font=("Consolas", 10), text_color=COR_DO_ROTULO
-        ).pack(side="left", padx=8, pady=3)
+        ).pack(side="left", padx=(8, 10), pady=3)
+
+        self.btn_todos = ctk.CTkButton(
+            cabecalho,
+            text="Todos (0)",
+            command=lambda: self._selecionar_aba("todos"),
+            width=86,
+            height=20,
+            corner_radius=4,
+            fg_color="#252836",
+            hover_color="#2f3344",
+            text_color=COR_BRANCO,
+            font=("Consolas", 10),
+        )
+        self.btn_todos.pack(side="left", padx=(0, 4), pady=3)
+
+        self.btn_erros = ctk.CTkButton(
+            cabecalho,
+            text="Erros (0)",
+            command=lambda: self._selecionar_aba("erros"),
+            width=86,
+            height=20,
+            corner_radius=4,
+            fg_color="transparent",
+            hover_color="#2e1b21",
+            text_color=COR_VERMELHO,
+            font=("Consolas", 10),
+        )
+        self.btn_erros.pack(side="left", padx=0, pady=3)
+
         ctk.CTkButton(
             cabecalho,
             text="Atualizar",
@@ -184,7 +241,8 @@ class ActivityLogPanel:
         )
         self.conteudo.grid(row=2, column=0, sticky="nsew", padx=4, pady=(0, 4))
         self._configurar_tags()
-        self._ultimo_texto = None
+        self._atualizar_estilo_abas()
+        self._ultimo_estado = None
         self.refresh()
         self._agendar_atualizacao()
 
@@ -198,22 +256,33 @@ class ActivityLogPanel:
             pass
         self.frame = None
         self.conteudo = None
-        self._ultimo_texto = None
+        self.btn_todos = None
+        self.btn_erros = None
+        self._ultimo_estado = None
         ActivityLog.record("saiu", "infor", 0.0, "menu de logs", "-")
 
     def refresh(self):
         if self.conteudo is None or not self.conteudo.winfo_exists():
             return
         linhas = ActivityLog.read()
-        texto_atual = "\n".join(linhas)
-        if texto_atual == self._ultimo_texto:
+        linhas_erro = [l for l in linhas if self._eh_erro(l)]
+
+        if self.btn_todos is not None and self.btn_todos.winfo_exists():
+            self.btn_todos.configure(text=f"Todos ({len(linhas)})")
+        if self.btn_erros is not None and self.btn_erros.winfo_exists():
+            self.btn_erros.configure(text=f"Erros ({len(linhas_erro)})")
+
+        exibir = linhas_erro if self.filtro_atual == "erros" else linhas
+        estado_atual = (self.filtro_atual, "\n".join(exibir))
+        if estado_atual == self._ultimo_estado:
             return
-        self._ultimo_texto = texto_atual
+        self._ultimo_estado = estado_atual
+
         textbox = self.conteudo._textbox
         self.conteudo.configure(state="normal")
         self.conteudo.delete("1.0", "end")
-        for linha in linhas:
-            self._inserir_linha_colorida(textbox, linha)
+        for linha in exibir:
+            self._formatar_e_inserir(textbox, linha)
         self.conteudo.configure(state="disabled")
         textbox.see("end")
 
