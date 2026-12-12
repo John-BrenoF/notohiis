@@ -6,8 +6,10 @@ from notohiis_core import ActivityLog
 
 LINHA_DO_PAINEL = 2
 ALTURA_DO_PAINEL = 260
+ALTURA_MINIMA = 80
 COR_DO_PAINEL = "#0d0f12"
 COR_DO_CABECALHO = "#161819"
+COR_DO_ALCA = "#252830"
 COR_DO_ROTULO = "#8a8f98"
 COR_DO_TEXTO = "#f8f8f2"
 
@@ -17,6 +19,9 @@ class ActivityLogPanel:
         self.ctx = ctx
         self.frame = None
         self.conteudo = None
+        self.altura_atual = ALTURA_DO_PAINEL
+        self._drag_y = 0
+        self._drag_altura = ALTURA_DO_PAINEL
         self._bind_shortcut()
 
     def _bind_shortcut(self):
@@ -32,6 +37,18 @@ class ActivityLogPanel:
             self.show()
         return "break"
 
+    def _iniciar_redimensionamento(self, event):
+        self._drag_y = event.y_root
+        self._drag_altura = self.frame.winfo_height() if self.frame else self.altura_atual
+
+    def _redimensionar(self, event):
+        if self.frame is None or not self.frame.winfo_exists():
+            return
+        delta = self._drag_y - event.y_root
+        nova_altura = max(ALTURA_MINIMA, self._drag_altura + delta)
+        self.altura_atual = nova_altura
+        self.frame.configure(height=nova_altura)
+
     def show(self):
         window = getattr(self.ctx, "window", None)
         if not window:
@@ -40,18 +57,31 @@ class ActivityLogPanel:
 
         self.frame = ctk.CTkFrame(
             window,
-            height=ALTURA_DO_PAINEL,
+            height=self.altura_atual,
             corner_radius=0,
             fg_color=COR_DO_PAINEL,
         )
         self.frame.grid(row=LINHA_DO_PAINEL, column=1, sticky="nsew")
+        self.frame.grid_propagate(False)
         self.frame.grid_columnconfigure(0, weight=1)
-        self.frame.grid_rowconfigure(1, weight=1)
+        self.frame.grid_rowconfigure(2, weight=1)
+
+        alca = ctk.CTkFrame(
+            self.frame,
+            height=5,
+            corner_radius=0,
+            fg_color=COR_DO_ALCA,
+            cursor="sb_v_double_arrow",
+        )
+        alca.grid(row=0, column=0, sticky="ew")
+        alca.grid_propagate(False)
+        alca.bind("<ButtonPress-1>", self._iniciar_redimensionamento)
+        alca.bind("<B1-Motion>", self._redimensionar)
 
         cabecalho = ctk.CTkFrame(
             self.frame, height=26, corner_radius=0, fg_color=COR_DO_CABECALHO
         )
-        cabecalho.grid(row=0, column=0, sticky="ew")
+        cabecalho.grid(row=1, column=0, sticky="ew")
         ctk.CTkLabel(
             cabecalho, text="LOG", font=("Consolas", 10), text_color=COR_DO_ROTULO
         ).pack(side="left", padx=8, pady=3)
@@ -76,7 +106,7 @@ class ActivityLogPanel:
             corner_radius=0,
             activate_scrollbars=True,
         )
-        self.conteudo.grid(row=1, column=0, sticky="nsew", padx=4, pady=(0, 4))
+        self.conteudo.grid(row=2, column=0, sticky="nsew", padx=4, pady=(0, 4))
         self.refresh()
 
     def hide(self):

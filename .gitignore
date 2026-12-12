@@ -30,3 +30,5 @@ flatpak/build-dir/
 flatpak/.flatpak-builder/
 flatpak/.gen/
 flatpak/README.md
+plugins/NTH-webserver
+plugins/NTH-webToll
