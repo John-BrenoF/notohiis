@@ -1,5 +1,6 @@
 import re
 import tkinter as tk
+from datetime import datetime
 
 import customtkinter as ctk
 
@@ -26,9 +27,11 @@ class ActivityLogPanel:
         self.ctx = ctx
         self.frame = None
         self.conteudo = None
-        self.btn_todos = None
+        self.btn_sessao = None
         self.btn_erros = None
-        self.filtro_atual = "todos"
+        self.btn_todos = None
+        self.modo_visualizacao = "sessao"
+        self.inicio_sessao = datetime.now()
         self.altura_atual = ALTURA_DO_PAINEL
         self._drag_y = 0
         self._drag_altura = ALTURA_DO_PAINEL
@@ -49,23 +52,30 @@ class ActivityLogPanel:
             self.show()
         return "break"
 
-    def _selecionar_aba(self, modo):
-        if self.filtro_atual == modo:
+    def _selecionar_modo(self, modo):
+        if self.modo_visualizacao == modo:
             return
-        self.filtro_atual = modo
+        self.modo_visualizacao = modo
         self._atualizar_estilo_abas()
         self._ultimo_estado = None
         self.refresh()
 
     def _atualizar_estilo_abas(self):
-        if self.btn_todos is None or self.btn_erros is None:
+        if not self.btn_sessao or not self.btn_erros or not self.btn_todos:
             return
-        if self.filtro_atual == "todos":
-            self.btn_todos.configure(fg_color="#252836", text_color=COR_BRANCO)
-            self.btn_erros.configure(fg_color="transparent", text_color=COR_VERMELHO)
-        else:
-            self.btn_todos.configure(fg_color="transparent", text_color=COR_DO_ROTULO)
-            self.btn_erros.configure(fg_color="#2d1519", text_color=COR_VERMELHO)
+        inativo_fg = "transparent"
+        self.btn_sessao.configure(
+            fg_color="#252836" if self.modo_visualizacao == "sessao" else inativo_fg,
+            text_color=COR_BRANCO if self.modo_visualizacao == "sessao" else COR_DO_ROTULO,
+        )
+        self.btn_erros.configure(
+            fg_color="#2d1519" if self.modo_visualizacao == "erros" else inativo_fg,
+            text_color=COR_VERMELHO,
+        )
+        self.btn_todos.configure(
+            fg_color="#252836" if self.modo_visualizacao == "todos" else inativo_fg,
+            text_color=COR_AZUL if self.modo_visualizacao == "todos" else COR_DO_ROTULO,
+        )
 
     def _iniciar_redimensionamento(self, event):
         self._drag_y = event.y_root
@@ -86,6 +96,44 @@ class ActivityLogPanel:
         textbox.tag_config("amarelo", foreground=COR_AMARELO)
         textbox.tag_config("vermelho", foreground=COR_VERMELHO)
         textbox.tag_config("branco", foreground=COR_BRANCO)
+
+    def _extrair_data_hora(self, linha):
+        match = re.match(r"^\s*(\d{4}-\d{2}-\d{2})\s*/\s*(\d{2}:\d{2}:\d{2})", linha)
+        if not match:
+            return None
+        try:
+            return datetime.strptime(f"{match.group(1)} {match.group(2)}", "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return None
+
+    def _logs_da_sessao(self, linhas):
+        ultimo_marco_dt = None
+        ultimo_marco_tipo = None
+        for linha in linhas:
+            dt = self._extrair_data_hora(linha)
+            if dt is None:
+                continue
+            low = linha.lower()
+            if "saiu" in low or "fechou" in low or "encerrou" in low:
+                ultimo_marco_dt = dt
+                ultimo_marco_tipo = "saida"
+            elif "entrou" in low or "abriu" in low or "iniciou" in low:
+                ultimo_marco_dt = dt
+                ultimo_marco_tipo = "entrada"
+
+        corte = self.inicio_sessao
+        if ultimo_marco_dt is not None:
+            if ultimo_marco_tipo == "entrada":
+                corte = max(corte, ultimo_marco_dt)
+            elif ultimo_marco_tipo == "saida":
+                corte = max(corte, ultimo_marco_dt)
+
+        filtradas = []
+        for linha in linhas:
+            dt = self._extrair_data_hora(linha)
+            if dt is None or dt >= corte:
+                filtradas.append(linha)
+        return filtradas
 
     def _eh_erro(self, linha):
         minuscula = linha.lower()
@@ -190,11 +238,11 @@ class ActivityLogPanel:
             cabecalho, text="LOG", font=("Consolas", 10), text_color=COR_DO_ROTULO
         ).pack(side="left", padx=(8, 10), pady=3)
 
-        self.btn_todos = ctk.CTkButton(
+        self.btn_sessao = ctk.CTkButton(
             cabecalho,
-            text="Todos (0)",
-            command=lambda: self._selecionar_aba("todos"),
-            width=86,
+            text="Sessão (0)",
+            command=lambda: self._selecionar_modo("sessao"),
+            width=92,
             height=20,
             corner_radius=4,
             fg_color="#252836",
@@ -202,12 +250,12 @@ class ActivityLogPanel:
             text_color=COR_BRANCO,
             font=("Consolas", 10),
         )
-        self.btn_todos.pack(side="left", padx=(0, 4), pady=3)
+        self.btn_sessao.pack(side="left", padx=(0, 4), pady=3)
 
         self.btn_erros = ctk.CTkButton(
             cabecalho,
             text="Erros (0)",
-            command=lambda: self._selecionar_aba("erros"),
+            command=lambda: self._selecionar_modo("erros"),
             width=86,
             height=20,
             corner_radius=4,
@@ -216,7 +264,21 @@ class ActivityLogPanel:
             text_color=COR_VERMELHO,
             font=("Consolas", 10),
         )
-        self.btn_erros.pack(side="left", padx=0, pady=3)
+        self.btn_erros.pack(side="left", padx=(0, 4), pady=3)
+
+        self.btn_todos = ctk.CTkButton(
+            cabecalho,
+            text="Todos períodos (0)",
+            command=lambda: self._selecionar_modo("todos"),
+            width=126,
+            height=20,
+            corner_radius=4,
+            fg_color="transparent",
+            hover_color="#222a36",
+            text_color=COR_AZUL,
+            font=("Consolas", 10),
+        )
+        self.btn_todos.pack(side="left", padx=0, pady=3)
 
         ctk.CTkButton(
             cabecalho,
@@ -256,8 +318,9 @@ class ActivityLogPanel:
             pass
         self.frame = None
         self.conteudo = None
-        self.btn_todos = None
+        self.btn_sessao = None
         self.btn_erros = None
+        self.btn_todos = None
         self._ultimo_estado = None
         ActivityLog.record("saiu", "infor", 0.0, "menu de logs", "-")
 
@@ -265,15 +328,24 @@ class ActivityLogPanel:
         if self.conteudo is None or not self.conteudo.winfo_exists():
             return
         linhas = ActivityLog.read()
-        linhas_erro = [l for l in linhas if self._eh_erro(l)]
+        linhas_sessao = self._logs_da_sessao(linhas)
+        linhas_erro = [l for l in linhas_sessao if self._eh_erro(l)]
 
-        if self.btn_todos is not None and self.btn_todos.winfo_exists():
-            self.btn_todos.configure(text=f"Todos ({len(linhas)})")
+        if self.btn_sessao is not None and self.btn_sessao.winfo_exists():
+            self.btn_sessao.configure(text=f"Sessão ({len(linhas_sessao)})")
         if self.btn_erros is not None and self.btn_erros.winfo_exists():
             self.btn_erros.configure(text=f"Erros ({len(linhas_erro)})")
+        if self.btn_todos is not None and self.btn_todos.winfo_exists():
+            self.btn_todos.configure(text=f"Todos períodos ({len(linhas)})")
 
-        exibir = linhas_erro if self.filtro_atual == "erros" else linhas
-        estado_atual = (self.filtro_atual, "\n".join(exibir))
+        if self.modo_visualizacao == "erros":
+            exibir = linhas_erro
+        elif self.modo_visualizacao == "todos":
+            exibir = linhas
+        else:
+            exibir = linhas_sessao
+
+        estado_atual = (self.modo_visualizacao, "\n".join(exibir))
         if estado_atual == self._ultimo_estado:
             return
         self._ultimo_estado = estado_atual
