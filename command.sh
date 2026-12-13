@@ -1,6 +1,4 @@
 #!/bin/bash
-
-# Resolve o caminho absoluto do arquivo fornecido
 ARGS=()
 if [ -n "${1:-}" ] && [[ "$1" != --* ]]; then
     ARGS+=("$(realpath "$1")")
