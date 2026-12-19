@@ -34,9 +34,13 @@ class EditorArea(ctk.CTkFrame, TextEditor):
 
         theme = self.ctx.theme.get("editor", {})
 
+        self._tamanho_fonte = 15
+        self._fonte_linhas = 11
+        self._largura_gutter = 45
+
         # Coluna 0: Gutter (Números de linha)
         self.line_numbers = tk.Canvas(
-            self, width=45, bg=theme.get("gutter_bg", "#1e1e1e"),
+            self, width=self._largura_gutter, bg=theme.get("gutter_bg", "#1e1e1e"),
             bd=0, highlightthickness=0,
         )
         self.line_numbers.grid(row=0, column=0, sticky="ns")
@@ -50,7 +54,7 @@ class EditorArea(ctk.CTkFrame, TextEditor):
 
         # Coluna 2: Área de Texto Principal
         self.textbox = ctk.CTkTextbox(
-            self, undo=True, font=("Consolas", 15),
+            self, undo=True, font=("Consolas", self._tamanho_fonte),
             corner_radius=0, border_width=0,
             fg_color=theme.get("bg", "#1e1e1e"),
             text_color=theme.get("fg", "#d4d4d4"),
@@ -144,7 +148,13 @@ class EditorArea(ctk.CTkFrame, TextEditor):
         self.redraw_line_numbers()
         self._config_search_tags()
 
-    # ── Busca (Ctrl+F) ──────────────────────────────────────────────────
+    def aplicar_zoom(self, tamanho: int) -> None:
+        self._tamanho_fonte = int(tamanho)
+        self._fonte_linhas = max(7, round(11 * self._tamanho_fonte / 15))
+        self._largura_gutter = max(45, round(45 * self._tamanho_fonte / 15))
+        self.textbox.configure(font=("Consolas", self._tamanho_fonte))
+        self.line_numbers.configure(width=self._largura_gutter)
+        self.redraw_line_numbers()
 
     def _config_search_tags(self):
         tw = self.textbox._textbox
@@ -587,8 +597,8 @@ class EditorArea(ctk.CTkFrame, TextEditor):
             y = dline[1]
             linenum = str(i).split(".")[0]
             self.line_numbers.create_text(
-                40, y, anchor="ne", text=linenum,
-                fill=gutter_fg, font=("Consolas", 11),
+                self._largura_gutter - 5, y, anchor="ne", text=linenum,
+                fill=gutter_fg, font=("Consolas", self._fonte_linhas),
             )
             i = self.textbox.index(f"{i}+1line")
         # Ex.: os marcadores do TagPointsPlugin são redesenhados neste ponto

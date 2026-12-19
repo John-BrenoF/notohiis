@@ -2,6 +2,7 @@
   "selected_theme": "neodark",
   "ui": {
     "debug_bar_width": 360,
+    "font_zoom": 2,
     "sidebar_tree_navigation": true,
     "sidebar_width": 283,
     "smart_tab_hiding": true
