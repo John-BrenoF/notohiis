@@ -16,6 +16,7 @@ from ui.status_bar import StatusBar
 from ui.shortcuts import ShortcutManager
 from ui.search_bar import SearchBar
 from ui.substiuss import ReplaceBar
+from ui.zoom import ZoomManager
 from notohiis_core import AppContext
 from notohiis_core import SessionManager
 
@@ -95,6 +96,8 @@ class MainWindow(ctk.CTk):
 
         # Atalhos
         ShortcutManager.setup_shortcuts(self)
+
+        ZoomManager.restaurar_sessao()
 
         # Restaura estado da sessão
         if self.ctx.project_root:

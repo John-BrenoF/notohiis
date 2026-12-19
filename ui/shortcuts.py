@@ -15,6 +15,7 @@ from notohiis_core import AppContext
 from notohiis_core import BufferManager
 from notohiis_core import FileManager
 from notohiis_core import SessionManager
+from ui.zoom import ZoomManager
 
 class ShortcutManager:
 
@@ -75,6 +76,9 @@ class ShortcutManager:
         - Ctrl+G: Painel Git (interface única)
         - Alt+Setas direita/esquerda: Navegar entre abas
         - Ctrl+W: Fechar aba ativa
+        - Ctrl+= / Ctrl+Shift+=: Aumentar zoom da fonte
+        - Ctrl+- / Ctrl+Shift+-: Reduzir zoom da fonte
+        - Ctrl+0: Restaurar zoom da fonte
 
         Navegação rápida:
         - Alt+↑/↓ + Número (1-9): Mover cursor N linhas para cima/baixo
@@ -107,6 +111,12 @@ class ShortcutManager:
         window.bind("<Control-M>", lambda e: AppContext().md_plugin.toggle_preview() if AppContext().md_plugin else None)
         window.bind("<Control-g>", ShortcutManager.open_git)
         window.bind("<Control-G>", ShortcutManager.open_git)
+        window.bind("<Control-equal>", ZoomManager.aumentar)
+        window.bind("<Control-Shift-plus>", ZoomManager.aumentar)
+        window.bind("<Control-minus>", ZoomManager.diminuir)
+        window.bind("<Control-underscore>", ZoomManager.diminuir)
+        window.bind("<Control-0>", ZoomManager.restaurar)
+
         ShortcutManager.bind_history_shortcuts(window)
 
     @staticmethod

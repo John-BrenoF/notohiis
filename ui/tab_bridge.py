@@ -14,6 +14,7 @@ import customtkinter as ctk
 from notohiis_core import AppContext
 from notohiis_core import BufferManager
 from ui.shortcuts import ShortcutManager
+from ui.zoom import ZoomManager
 
 try:
     from notohiis_core import TabManager
@@ -26,9 +27,18 @@ class TabBridge:
         self.ctx = ctx
         self.master = master
         self.enabled = TabManager is not None
-        self.tab_buttons = {} 
+        self.tab_buttons = {}
         self.frame = None
         self.scroll_frame = None
+        self.tab_canvas = None
+        self.canvas_window = None
+        self._sobre = False
+        self._zoom_tamanho = ZoomManager.FONTE_BASE
+        self._largura_aba = 110
+        self._altura_aba = 22
+        self._largura_fecha = 18
+        self._fonte_aba_base = None
+        self._fonte_aba_zoom = None
 
         if not self.enabled:
             return
@@ -62,10 +72,23 @@ class TabBridge:
         self.tab_row.bind("<Enter>", lambda e: self._on_enter())
         self.tab_row.bind("<Leave>", self._on_leave)
 
-        self.scroll_frame = ctk.CTkFrame(self.tab_row, fg_color="transparent")
-        self.scroll_frame.pack(fill="x", side="left", padx=(6, 0), pady=2)
-
         tab_bg = self.ctx.theme.get("sidebar", {}).get("bg", "#21252b")
+
+        self.tab_canvas = tk.Canvas(
+            self.tab_row, bd=0, highlightthickness=0,
+            bg=tab_bg, height=self._altura_aba + 4,
+        )
+        self.tab_canvas.pack(fill="x", side="left", padx=(6, 0))
+
+        self.scroll_frame = ctk.CTkFrame(self.tab_canvas, fg_color="transparent")
+        self.canvas_window = self.tab_canvas.create_window(
+            (0, 0), window=self.scroll_frame, anchor="nw",
+        )
+        self.tab_canvas.bind("<Configure>", self._ao_redimensionar_canvas)
+        self.tab_canvas.bind("<MouseWheel>", self._ao_rolar_abas)
+        self.tab_canvas.bind("<Button-4>", self._ao_rolar_abas)
+        self.tab_canvas.bind("<Button-5>", self._ao_rolar_abas)
+
         self.new_tab_button = ctk.CTkButton(
             self.tab_row,
             text="+",
@@ -99,6 +122,7 @@ class TabBridge:
         return f"#{r:02x}{g:02x}{b:02x}"
 
     def _on_enter(self, event=None):
+        self._sobre = True
         if not self.smart_hide_enabled:
             return
         if self.hide_after_id:
@@ -107,6 +131,7 @@ class TabBridge:
         self._show_tab_contents()
 
     def _on_leave(self, event=None):
+        self._sobre = False
         if not self.smart_hide_enabled:
             return
         if self.hide_after_id:
@@ -116,6 +141,8 @@ class TabBridge:
     def _show_tab_contents(self):
         if not self.tab_row.winfo_ismapped():
             self.tab_row.pack(fill="x", side="top")
+            self._ajustar_tab_canvas()
+            self.garantir_aba_visivel()
         if self.hover_anchor.winfo_ismapped():
             self.hover_anchor.pack_forget()
 
@@ -326,6 +353,111 @@ class TabBridge:
             prev_idx = (idx - 1) % len(tabs)
             self.select_tab(tabs[prev_idx].id)
 
+    def _ao_redimensionar_canvas(self, event):
+        self._ajustar_tab_canvas(event.width, event.height)
+
+    def _ajustar_tab_canvas(self, largura=None, altura=None):
+        if self.tab_canvas is None:
+            return
+        if largura is None:
+            largura = self.tab_canvas.winfo_width()
+        if altura is None:
+            altura = self.tab_canvas.winfo_height()
+        self.scroll_frame.update_idletasks()
+        conteudo = max(self.scroll_frame.winfo_reqwidth(), largura)
+        self.tab_canvas.itemconfigure(self.canvas_window, width=conteudo)
+        self.tab_canvas.configure(scrollregion=(0, 0, conteudo, altura))
+
+    def _ao_rolar_abas(self, event):
+        if event.num == 4 or getattr(event, "delta", 0) > 0:
+            self.tab_canvas.xview_scroll(-3, "units")
+        elif event.num == 5 or event.delta < 0:
+            self.tab_canvas.xview_scroll(3, "units")
+        return "break"
+
+    def garantir_aba_visivel(self, tab_id: int = None) -> None:
+        if self.tab_canvas is None or not self.tab_row.winfo_ismapped():
+            return
+        manager = getattr(self.ctx, "tab_manager", None)
+        if manager is None:
+            return
+        if tab_id is None:
+            tab_id = manager.active_tab_id
+        entrada = self.tab_buttons.get(tab_id)
+        if not entrada:
+            return
+        self.tab_canvas.update_idletasks()
+        largura_canvas = self.tab_canvas.winfo_width()
+        conteudo = max(self.scroll_frame.winfo_reqwidth(), largura_canvas)
+        if conteudo <= largura_canvas:
+            return
+        aba = entrada[0]
+        x = aba.winfo_rootx() - self.scroll_frame.winfo_rootx()
+        largura_aba = aba.winfo_width()
+        esquerda, direita = self.tab_canvas.xview()
+        inicio, fim = esquerda * conteudo, direita * conteudo
+        if x < inicio + 8:
+            self.tab_canvas.xview_moveto(max(0.0, (x - 8) / conteudo))
+        elif x + largura_aba > fim - 8:
+            destino = (x + largura_aba + 8 - largura_canvas) / conteudo
+            self.tab_canvas.xview_moveto(min(1.0, destino))
+
+    def _fonte_atual(self):
+        if self._fonte_aba_base is None:
+            return None
+        if self._zoom_tamanho == ZoomManager.FONTE_BASE:
+            return self._fonte_aba_base
+        if self._fonte_aba_zoom is None:
+            familia, base = self._familia_e_base()
+            tamanho = max(9, round(base * self._zoom_tamanho / ZoomManager.FONTE_BASE))
+            self._fonte_aba_zoom = ctk.CTkFont(family=familia, size=tamanho)
+        return self._fonte_aba_zoom
+
+    def _familia_e_base(self):
+        base = self._fonte_aba_base
+        if isinstance(base, ctk.CTkFont):
+            return base.cget("family"), base.cget("size") or 13
+        if isinstance(base, (tuple, list)) and len(base) >= 2:
+            return base[0], base[1]
+        return "Roboto", 13
+
+    def _mostrar_apos_zoom(self):
+        if not self.smart_hide_enabled or self._sobre:
+            return
+        self._show_tab_contents()
+        if self.hide_after_id:
+            self.frame.after_cancel(self.hide_after_id)
+        self.hide_after_id = self.frame.after(1500, self._hide_tab_contents)
+
+    def aplicar_zoom(self, tamanho: int) -> None:
+        if tamanho == self._zoom_tamanho:
+            return
+        razao = tamanho / ZoomManager.FONTE_BASE
+        self._zoom_tamanho = int(tamanho)
+        self._largura_aba = max(110, round(110 * razao))
+        self._altura_aba = max(22, round(22 * razao))
+        self._largura_fecha = max(18, round(18 * razao))
+        self._fonte_aba_zoom = None
+        if self.tab_canvas is None:
+            return
+
+        fonte = self._fonte_atual()
+        for _, button, close_button in self.tab_buttons.values():
+            button.configure(
+                width=self._largura_aba, height=self._altura_aba, font=fonte,
+            )
+            close_button.configure(
+                width=self._largura_fecha, height=self._altura_aba, font=fonte,
+            )
+        self.tab_canvas.configure(height=self._altura_aba + 4)
+        self.new_tab_button.configure(
+            width=self._altura_aba, height=self._altura_aba, font=fonte,
+        )
+
+        self._mostrar_apos_zoom()
+        self._ajustar_tab_canvas()
+        self.garantir_aba_visivel()
+
     def _render_tabs(self):
         current_tabs = self.ctx.tab_manager.get_tabs()
         current_ids = {tab.id for tab in current_tabs}
@@ -337,6 +469,8 @@ class TabBridge:
                 del self.tab_buttons[tab_id]
 
         tab_bg = self.ctx.theme.get("sidebar", {}).get("bg", "#21252b")
+        if self.tab_canvas is not None:
+            self.tab_canvas.configure(bg=tab_bg)
         active_fg = self._lighten_color(self.ctx.theme.get("sidebar", {}).get("fg", "#d4d4d4"), 0.4)
         inactive_fg = self._lighten_color(self.ctx.theme.get("sidebar", {}).get("fg", "#d4d4d4"), 0.1)
         close_color = self._lighten_color(self.ctx.theme.get("sidebar", {}).get("fg", "#d4d4d4"), 0.15)
@@ -346,9 +480,9 @@ class TabBridge:
 
             if tab.id in self.tab_buttons:
                 tab_frame, button, close_button = self.tab_buttons[tab.id]
-                
+
                 tab_frame.pack(side="left", padx=(0, 4), pady=2)
-                
+
                 button.configure(text=tab.display_name, text_color=active_fg if active else inactive_fg)
             else:
                 tab_frame = ctk.CTkFrame(self.scroll_frame, fg_color="transparent")
@@ -357,8 +491,8 @@ class TabBridge:
                 button = ctk.CTkButton(
                     tab_frame,
                     text=tab.display_name,
-                    width=110,
-                    height=22,
+                    width=self._largura_aba,
+                    height=self._altura_aba,
                     corner_radius=0,
                     fg_color=tab_bg,
                     hover_color=tab_bg,
@@ -369,12 +503,15 @@ class TabBridge:
                 )
                 button.pack(side="left")
                 button.bind("<Enter>", lambda e: self._on_enter())
+                if self._fonte_aba_base is None:
+                    self._fonte_aba_base = button.cget("font")
+                button.configure(font=self._fonte_atual())
 
                 close_button = ctk.CTkButton(
                     tab_frame,
                     text="✕",
-                    width=18,
-                    height=22,
+                    width=self._largura_fecha,
+                    height=self._altura_aba,
                     corner_radius=0,
                     fg_color=tab_bg,
                     hover_color=tab_bg,
@@ -384,5 +521,9 @@ class TabBridge:
                 )
                 close_button.pack(side="left", padx=(1, 0))
                 close_button.bind("<Enter>", lambda e: self._on_enter())
+                close_button.configure(font=self._fonte_atual())
 
                 self.tab_buttons[tab.id] = (tab_frame, button, close_button)
+
+        self._ajustar_tab_canvas()
+        self.garantir_aba_visivel()
