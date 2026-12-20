@@ -13,6 +13,7 @@ from notohiis_core import FileManager
 from notohiis_core import AppContext
 from notohiis_core import BufferManager
 from notohiis_core import SessionManager
+from ui.shortcuts import ShortcutManager
 from ui.sidebar_context import SidebarContextMenu
 from ui.global_search_panel import GlobalSearchPanel
 try:
@@ -132,6 +133,7 @@ class Sidebar(ctk.CTkFrame):
 
         self.sidebar_context = SidebarContextMenu(self)
         self.bind("<Button-3>", self._show_context_menu)
+        self.open_folder_btn = None
         self.refresh_explorer()
 
     def apply_theme(self):
@@ -142,6 +144,12 @@ class Sidebar(ctk.CTkFrame):
         self.new_folder_btn.configure(hover_color=theme.get("hover", "#2d2d2d"), text_color=theme.get("label", "gray"))
         self.new_file_btn.configure(hover_color=theme.get("hover", "#2d2d2d"), text_color=theme.get("label", "gray"))
         self.search_btn.configure(hover_color=theme.get("hover", "#2d2d2d"), text_color=theme.get("label", "gray"))
+        if self.open_folder_btn is not None:
+            self.open_folder_btn.configure(
+                hover_color=theme.get("hover", "#2d2d2d"),
+                text_color=theme.get("label", "gray"),
+                border_color=theme.get("hover", "#2d2d2d"),
+            )
         self.scrollable_frame.configure(
             scrollbar_button_color=theme.get("hover", "#2c313a"),
             scrollbar_button_hover_color=theme.get("label", "#5c6370")
@@ -218,6 +226,27 @@ class Sidebar(ctk.CTkFrame):
         self.item_widgets.clear()
         self.item_paths_ordered.clear()
         self.selected_paths.clear()
+        self.open_folder_btn = None
+
+    def _render_empty_state(self):
+        theme = AppContext().theme.get("sidebar", {})
+        ctk.CTkLabel(
+            self.scrollable_frame, text="Nenhum diretório\naberto",
+            text_color=theme.get("label", "gray"), font=("Segoe UI", 12),
+        ).pack(pady=(40, 10))
+        self.open_folder_btn = ctk.CTkButton(
+            self.scrollable_frame, text="󰉋  Abrir pasta",
+            width=150, height=28, corner_radius=6,
+            fg_color="transparent",
+            hover_color=theme.get("hover", "#2d2d2d"),
+            text_color=theme.get("label", "gray"),
+            border_width=1,
+            border_color=theme.get("hover", "#2d2d2d"),
+            hover=True,
+            font=("Segoe UI", 12),
+            command=ShortcutManager.open_folder,
+        )
+        self.open_folder_btn.pack()
 
     def refresh_explorer(self):
         if self._search_active:
@@ -228,12 +257,13 @@ class Sidebar(ctk.CTkFrame):
         self.item_widgets.clear()
         self.item_paths_ordered.clear()
         self.selected_paths.clear()
+        self.open_folder_btn = None
         for child in self.scrollable_frame.winfo_children():
             child.destroy()
 
         ctx = AppContext()
         if not ctx.project_root:
-            ctk.CTkLabel(self.scrollable_frame, text="Nenhum diretório\naberto", text_color="gray").pack(pady=40)
+            self._render_empty_state()
             return
 
         if ctx.sidebar_tree_navigation:
