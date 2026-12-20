@@ -21,6 +21,8 @@ try:
 except ImportError:
     FileNameSearchPanel = None
 
+SIDEBAR_BUTTONS_ADDED = "sidebar_buttons_added"
+
 class Sidebar(ctk.CTkFrame):
     """Explorador de arquivos lateral."""
     
@@ -134,7 +136,14 @@ class Sidebar(ctk.CTkFrame):
         self.sidebar_context = SidebarContextMenu(self)
         self.bind("<Button-3>", self._show_context_menu)
         self.open_folder_btn = None
+        self._botoes_extras = []
+        self._botoes_extras_widgets = {}
+        AppContext().events.on(SIDEBAR_BUTTONS_ADDED, self._registrar_botoes)
         self.refresh_explorer()
+
+    def destroy(self):
+        AppContext().events.off(SIDEBAR_BUTTONS_ADDED, self._registrar_botoes)
+        super().destroy()
 
     def apply_theme(self):
         theme = AppContext().theme.get("sidebar", {})
@@ -150,6 +159,13 @@ class Sidebar(ctk.CTkFrame):
                 text_color=theme.get("label", "gray"),
                 border_color=theme.get("hover", "#2d2d2d"),
             )
+        for btn in self._botoes_extras_widgets.values():
+            if btn.winfo_exists():
+                btn.configure(
+                    hover_color=theme.get("hover", "#2d2d2d"),
+                    text_color=theme.get("label", "gray"),
+                    border_color=theme.get("hover", "#2d2d2d"),
+                )
         self.scrollable_frame.configure(
             scrollbar_button_color=theme.get("hover", "#2c313a"),
             scrollbar_button_hover_color=theme.get("label", "#5c6370")
@@ -227,15 +243,35 @@ class Sidebar(ctk.CTkFrame):
         self.item_paths_ordered.clear()
         self.selected_paths.clear()
         self.open_folder_btn = None
+        self._botoes_extras_widgets.clear()
 
-    def _render_empty_state(self):
+    def _registrar_botoes(self, payload):
+        if not self.winfo_exists():
+            return
+        itens = [payload] if isinstance(payload, dict) else (payload or [])
+        for item in itens:
+            if not isinstance(item, dict):
+                continue
+            botao_id = item.get("id")
+            label = item.get("label")
+            comando = item.get("comando")
+            if not isinstance(botao_id, str) or not botao_id:
+                continue
+            if not isinstance(label, str) or not label or not callable(comando):
+                continue
+            novo = {"id": botao_id, "label": label, "comando": comando}
+            indice = next((i for i, b in enumerate(self._botoes_extras)
+                           if b["id"] == botao_id), None)
+            if indice is None:
+                self._botoes_extras.append(novo)
+            else:
+                self._botoes_extras[indice] = novo
+        self.refresh_explorer()
+
+    def _botao_estado_vazio(self, texto, comando):
         theme = AppContext().theme.get("sidebar", {})
-        ctk.CTkLabel(
-            self.scrollable_frame, text="Nenhum diretório\naberto",
-            text_color=theme.get("label", "gray"), font=("Segoe UI", 12),
-        ).pack(pady=(40, 10))
-        self.open_folder_btn = ctk.CTkButton(
-            self.scrollable_frame, text="󰉋  Abrir pasta",
+        return ctk.CTkButton(
+            self.scrollable_frame, text=texto,
             width=150, height=28, corner_radius=6,
             fg_color="transparent",
             hover_color=theme.get("hover", "#2d2d2d"),
@@ -244,9 +280,23 @@ class Sidebar(ctk.CTkFrame):
             border_color=theme.get("hover", "#2d2d2d"),
             hover=True,
             font=("Segoe UI", 12),
-            command=ShortcutManager.open_folder,
+            command=comando,
+        )
+
+    def _render_empty_state(self):
+        theme = AppContext().theme.get("sidebar", {})
+        ctk.CTkLabel(
+            self.scrollable_frame, text="Nenhum diretório\naberto",
+            text_color=theme.get("label", "gray"), font=("Segoe UI", 12),
+        ).pack(pady=(40, 10))
+        self.open_folder_btn = self._botao_estado_vazio(
+            "󰉋  Abrir pasta", ShortcutManager.open_folder
         )
         self.open_folder_btn.pack()
+        for botao in self._botoes_extras:
+            btn = self._botao_estado_vazio(botao["label"], botao["comando"])
+            btn.pack(pady=(6, 0))
+            self._botoes_extras_widgets[botao["id"]] = btn
 
     def refresh_explorer(self):
         if self._search_active:
@@ -258,6 +308,7 @@ class Sidebar(ctk.CTkFrame):
         self.item_paths_ordered.clear()
         self.selected_paths.clear()
         self.open_folder_btn = None
+        self._botoes_extras_widgets.clear()
         for child in self.scrollable_frame.winfo_children():
             child.destroy()
 
