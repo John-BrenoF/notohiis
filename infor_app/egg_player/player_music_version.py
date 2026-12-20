@@ -19,7 +19,7 @@ import tkinter as tk
 import webbrowser
 
 import customtkinter as ctk
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 _APP_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -38,6 +38,10 @@ DURACAO_PADRAO = 180.0
 
 EXIBIR_BOTAO_ANTERIOR = False
 EXIBIR_BOTAO_AVANCAR = False
+
+BRILHO_CAPA_RAIO = 32
+BRILHO_CAPA_PADDING = 54
+BRILHO_CAPA_INTENSIDADE = 2.0
 
 ICON_PLAY = "▶"
 ICON_PAUSE = "❚❚"
@@ -125,6 +129,39 @@ def _load_cover(caminho):
     return _round_corners(_square_cover(imagem))
 
 
+def _edge_fade_mask(size, pad):
+    w, h = size
+    mask = Image.new("L", (w, h), 255)
+    draw = ImageDraw.Draw(mask)
+    steps = max(1, pad)
+    for i in range(steps):
+        t = i / steps
+        alpha = int((t * t * (3.0 - 2.0 * t)) * 255)
+        draw.rectangle((i, i, w - 1 - i, h - 1 - i), outline=alpha)
+    return mask.filter(ImageFilter.GaussianBlur(radius=max(4, pad * 0.25)))
+
+
+def _build_cover_with_glow(capa_rgba):
+    tam_total = TAMANHO_CAPA + BRILHO_CAPA_PADDING * 2
+    base = Image.new("RGB", (tam_total, tam_total), (0, 0, 0))
+
+    capa_rgb = capa_rgba.convert("RGB")
+    glow_src = capa_rgb.resize((TAMANHO_CAPA + 36, TAMANHO_CAPA + 36), Image.BICUBIC)
+    glow_src = ImageEnhance.Color(glow_src).enhance(1.75)
+    glow_src = ImageEnhance.Brightness(glow_src).enhance(BRILHO_CAPA_INTENSIDADE)
+
+    offset = (tam_total - glow_src.width) // 2
+    base.paste(glow_src, (offset, offset))
+
+    glow = base.filter(ImageFilter.GaussianBlur(radius=BRILHO_CAPA_RAIO))
+    fade = _edge_fade_mask((tam_total, tam_total), BRILHO_CAPA_PADDING)
+    preto = Image.new("RGB", (tam_total, tam_total), (0, 0, 0))
+    glow = Image.composite(glow, preto, fade).convert("RGBA")
+
+    glow.paste(capa_rgba, (BRILHO_CAPA_PADDING, BRILHO_CAPA_PADDING), capa_rgba)
+    return glow, tam_total
+
+
 def _read_artist_link():
     try:
         with open(LINK_ARTISTA_JSON, encoding="utf-8") as arquivo:
@@ -204,41 +241,47 @@ class MusicPlayerWindow(ctk.CTk):
         self._center_window(LARGURA_JANELA, altura)
 
     def _setup_cover(self):
+        capa_rgba = _load_cover(self.music_path)
+        img_final, tam_total = _build_cover_with_glow(capa_rgba)
+
         self.cover_frame = ctk.CTkFrame(
             self,
             fg_color="#000000",
-            corner_radius=16,
-            width=TAMANHO_CAPA,
-            height=TAMANHO_CAPA,
+            corner_radius=0,
+            width=tam_total,
+            height=tam_total,
         )
-        self.cover_frame.pack(pady=(16, 12))
+        self.cover_frame.pack(pady=(0, 0))
         self.cover_frame.pack_propagate(False)
 
         self.cover_image = ctk.CTkImage(
-            light_image=_load_cover(self.music_path),
-            size=(TAMANHO_CAPA, TAMANHO_CAPA),
+            light_image=img_final,
+            size=(tam_total, tam_total),
         )
         self.cover_label = ctk.CTkLabel(self.cover_frame, text="", image=self.cover_image)
-        self.cover_label.pack(fill="both", expand=True)
+        self.cover_label.place(x=0, y=0, relwidth=1, relheight=1)
 
         self.video_button = ctk.CTkButton(
             self.cover_frame,
             text=ICON_PLAY,
             width=48,
             height=30,
-            corner_radius=6,
-            fg_color="#1a1a1a",
-            hover_color="#2a2a2a",
+            corner_radius=8,
+            fg_color="#ff0000",
+            hover_color="#cc0000",
             text_color="#ffffff",
-            font=("Segoe UI", 11, "bold"),
-            border_width=1,
-            border_color="#2e2e2e",
+            font=("Segoe UI", 12, "bold"),
+            border_width=0,
             command=self._open_artist_video,
         )
-        self.video_button.place(relx=1.0, rely=1.0, x=-8, y=-8, anchor="se")
+        self.video_button.place(
+            x=BRILHO_CAPA_PADDING + TAMANHO_CAPA - 8,
+            y=BRILHO_CAPA_PADDING + TAMANHO_CAPA - 8,
+            anchor="se",
+        )
 
         if not self.artist_link:
-            self.video_button.configure(state="disabled")
+            self.video_button.configure(state="disabled", fg_color="#661111")
 
     def _setup_track_info(self):
         self.title_label = ctk.CTkLabel(
