@@ -7,6 +7,8 @@
 # This program is free software: you can redistribute it and/or modify it
 # under the terms of the LUMEJ v1.0 license. See the LICENSE file in the repository.
 import os
+import subprocess
+import sys
 import customtkinter as ctk
 import tkinter as tk
 from tkinter import filedialog
@@ -15,6 +17,7 @@ from notohiis_core import AppContext
 from notohiis_core import BufferManager
 from notohiis_core import FileManager
 from notohiis_core import SessionManager
+from notohiis_core import get_project_root
 from ui.zoom import ZoomManager
 
 class ShortcutManager:
@@ -59,6 +62,16 @@ class ShortcutManager:
         return "break"
 
     @staticmethod
+    def new_window(event=None):
+        raiz = get_project_root()
+        subprocess.Popen(
+            [sys.executable, os.path.join(raiz, "main.py"), "--nova-sessao"],
+            cwd=raiz,
+            start_new_session=True,
+        )
+        return "break"
+
+    @staticmethod
     def setup_shortcuts(window):
         """
         Configura todos os atalhos de teclado da aplicação.
@@ -69,6 +82,7 @@ class ShortcutManager:
         - Ctrl+S: Salvar arquivo
         - Ctrl+O: Abrir pasta
         - Ctrl+N: Novo buffer
+        - Ctrl+Shift+N: Nova janela (sessão sem projeto)
         - Ctrl+R: Acesso rápido (projetos recentes)
         - F1: Ajuda
         - Ctrl+Alt+C: Painel de controle
@@ -94,6 +108,7 @@ class ShortcutManager:
         window.bind("<F1>", ShortcutManager.show_help)
         window.bind("<Control-n>", ShortcutManager.new_buffer)
         window.bind("<Control-N>", ShortcutManager.new_buffer)
+        window.bind("<Control-Shift-N>", ShortcutManager.new_window)
         window.bind("<Control-r>", ShortcutManager.open_quick_access)
         window.bind("<Control-R>", ShortcutManager.open_quick_access)
         window.bind("<Alt-Right>", ShortcutManager.next_tab)
