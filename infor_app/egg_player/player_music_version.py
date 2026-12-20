@@ -36,6 +36,14 @@ LARGURA_VISUALIZADOR = 300
 ALTURA_VISUALIZADOR = 150
 DURACAO_PADRAO = 180.0
 
+EXIBIR_BOTAO_ANTERIOR = False
+EXIBIR_BOTAO_AVANCAR = False
+
+ICON_PLAY = "▶"
+ICON_PAUSE = "❚❚"
+ICON_PREV = "⏮"
+ICON_NEXT = "⏭"
+
 
 def _ffprobe_json(caminho, entradas):
     try:
@@ -150,7 +158,7 @@ class MusicPlayerWindow(ctk.CTk):
         super().__init__()
         self.title("Player")
         self.geometry(f"{LARGURA_JANELA}x{ALTURA_INICIAL_JANELA}")
-        self.configure(fg_color="#0d0d0d")
+        self.configure(fg_color="#000000")
         self.resizable(False, False)
 
         self.music_process = None
@@ -162,6 +170,8 @@ class MusicPlayerWindow(ctk.CTk):
         self.music_path = MUSICA_EGG
         self.track_info = _read_track_info(self.music_path)
         self.artist_link = _read_artist_link()
+        self.show_prev_button = EXIBIR_BOTAO_ANTERIOR
+        self.show_next_button = EXIBIR_BOTAO_AVANCAR
 
         self._setup_ui()
         self._fit_window_height()
@@ -186,8 +196,8 @@ class MusicPlayerWindow(ctk.CTk):
     def _fit_window_height(self):
         self.update_idletasks()
         altura = (
-            self.play_button.winfo_y()
-            + self.play_button.winfo_height()
+            self.controls_row.winfo_y()
+            + self.controls_row.winfo_height()
             + MARGEM_INFERIOR
         )
         self.geometry(f"{LARGURA_JANELA}x{altura}")
@@ -196,10 +206,10 @@ class MusicPlayerWindow(ctk.CTk):
     def _setup_cover(self):
         self.cover_frame = ctk.CTkFrame(
             self,
-            fg_color="#1a1a1a",
-            corner_radius=8,
+            fg_color="#000000",
+            corner_radius=16,
             width=TAMANHO_CAPA,
-            height=TAMANHO_CAPA
+            height=TAMANHO_CAPA,
         )
         self.cover_frame.pack(pady=(16, 12))
         self.cover_frame.pack_propagate(False)
@@ -213,16 +223,16 @@ class MusicPlayerWindow(ctk.CTk):
 
         self.video_button = ctk.CTkButton(
             self.cover_frame,
-            text="▶",
-            width=28,
-            height=28,
-            corner_radius=14,
+            text=ICON_PLAY,
+            width=48,
+            height=30,
+            corner_radius=6,
             fg_color="#1a1a1a",
-            hover_color="#333333",
+            hover_color="#2a2a2a",
             text_color="#ffffff",
-            font=("Segoe UI", 10, "bold"),
+            font=("Segoe UI", 11, "bold"),
             border_width=1,
-            border_color="#333333",
+            border_color="#2e2e2e",
             command=self._open_artist_video,
         )
         self.video_button.place(relx=1.0, rely=1.0, x=-8, y=-8, anchor="se")
@@ -245,11 +255,11 @@ class MusicPlayerWindow(ctk.CTk):
             self,
             text=self.track_info["artist"],
             font=("Segoe UI", 11),
-            text_color="#888888",
+            text_color="#7a7a7a",
             wraplength=LARGURA_JANELA - 40,
             justify="center",
         )
-        self.artist_label.pack(pady=(2, 12))
+        self.artist_label.pack(pady=(2, 16))
 
     def _open_artist_video(self):
         if self.artist_link:
@@ -260,41 +270,103 @@ class MusicPlayerWindow(ctk.CTk):
             self,
             width=LARGURA_VISUALIZADOR,
             height=ALTURA_VISUALIZADOR,
-            bg="#0d0d0d",
+            bg="#000000",
             highlightthickness=0,
         )
-        self.visualizer.pack(pady=(0, 10))
+        self.visualizer.pack(pady=(0, 12))
 
     def _setup_controls(self):
-        time_row = ctk.CTkFrame(self, fg_color="#0d0d0d")
-        time_row.pack(fill="x", padx=24, pady=(0, 4))
+        time_row = ctk.CTkFrame(self, fg_color="#000000")
+        time_row.pack(fill="x", padx=20, pady=(0, 6))
 
         self.elapsed_label = ctk.CTkLabel(
-            time_row, text="00:00", font=("Consolas", 10), text_color="#666666"
+            time_row, text="00:00", font=("Consolas", 11), text_color="#666666"
         )
         self.elapsed_label.pack(side="left")
 
         self.remaining_label = ctk.CTkLabel(
-            time_row, text="-00:00", font=("Consolas", 10), text_color="#666666"
+            time_row, text="-00:00", font=("Consolas", 11), text_color="#666666"
         )
         self.remaining_label.pack(side="right")
 
         self.progress_track = tk.Canvas(
-            self, height=4, bg="#222222", highlightthickness=0
+            self, height=4, bg="#262626", highlightthickness=0
         )
-        self.progress_track.pack(fill="x", padx=24, pady=(0, 16))
+        self.progress_track.pack(fill="x", padx=20, pady=(0, 18))
         self.progress_fill = self.progress_track.create_rectangle(
             0, 0, 0, 4, fill="#4a90e2", width=0
         )
 
+        self.controls_row = ctk.CTkFrame(self, fg_color="#000000")
+        self.controls_row.pack(fill="x", padx=20, pady=(0, MARGEM_INFERIOR))
+
+        button_style = {
+            "height": 42,
+            "corner_radius": 8,
+            "fg_color": "#141414",
+            "hover_color": "#222222",
+            "text_color": "#ffffff",
+            "font": ("Segoe UI", 14, "bold"),
+            "border_width": 1,
+            "border_color": "#2b2b2b",
+        }
+
+        self.prev_button = None
+        self.next_button = None
+
+        col = 0
+        if self.show_prev_button:
+            self.controls_row.grid_columnconfigure(col, weight=1, uniform="ctrl")
+            self.prev_button = ctk.CTkButton(
+                self.controls_row,
+                text=ICON_PREV,
+                command=self._prev_track,
+                **button_style,
+            )
+            self.prev_button.grid(row=0, column=col, padx=(0, 6), sticky="ew")
+            col += 1
+
+        self.controls_row.grid_columnconfigure(col, weight=1, uniform="ctrl")
         self.play_button = ctk.CTkButton(
-            self, text="PLAY", width=120, height=36, corner_radius=8,
-            fg_color="#1a1a1a", hover_color="#252525", text_color="#ffffff",
-            font=("Segoe UI", 12, "bold"),
-            border_width=1, border_color="#333333",
-            command=self._toggle_play
+            self.controls_row,
+            text=ICON_PLAY,
+            command=self._toggle_play,
+            **button_style,
         )
-        self.play_button.pack(pady=(0, MARGEM_INFERIOR))
+        padx_play = (6 if self.show_prev_button else 0, 6 if self.show_next_button else 0)
+        self.play_button.grid(row=0, column=col, padx=padx_play, sticky="ew")
+        col += 1
+
+        if self.show_next_button:
+            self.controls_row.grid_columnconfigure(col, weight=1, uniform="ctrl")
+            self.next_button = ctk.CTkButton(
+                self.controls_row,
+                text=ICON_NEXT,
+                command=self._next_track,
+                **button_style,
+            )
+            self.next_button.grid(row=0, column=col, padx=(6, 0), sticky="ew")
+
+    def _prev_track(self):
+        self.elapsed = 0.0
+        self.last_update = time.time()
+        self._update_progress_once()
+
+    def _next_track(self):
+        self.elapsed = self.duration
+        self.last_update = time.time()
+        self._update_progress_once()
+
+    def _update_progress_once(self):
+        if self.duration > 0:
+            pct = min(1.0, max(0.0, self.elapsed / self.duration))
+            w = self.progress_track.winfo_width()
+            self.progress_track.coords(self.progress_fill, 0, 0, int(w * pct), 4)
+        rem = max(0.0, self.duration - self.elapsed)
+        em, es = int(self.elapsed // 60), int(self.elapsed % 60)
+        rm, rs = int(rem // 60), int(rem % 60)
+        self.elapsed_label.configure(text=f"{em:02d}:{es:02d}")
+        self.remaining_label.configure(text=f"-{rm:02d}:{rs:02d}")
 
     def _start_music(self):
         if not os.path.exists(self.music_path):
@@ -309,6 +381,7 @@ class MusicPlayerWindow(ctk.CTk):
             )
             self.is_playing = True
             self.last_update = time.time()
+            self.play_button.configure(text=ICON_PAUSE)
         except FileNotFoundError:
             try:
                 self.music_process = subprocess.Popen(
@@ -317,6 +390,7 @@ class MusicPlayerWindow(ctk.CTk):
                 )
                 self.is_playing = True
                 self.last_update = time.time()
+                self.play_button.configure(text=ICON_PAUSE)
             except FileNotFoundError:
                 pass
 
@@ -327,12 +401,12 @@ class MusicPlayerWindow(ctk.CTk):
         if self.is_playing:
             os.kill(self.music_process.pid, signal.SIGSTOP)
             self.is_playing = False
-            self.play_button.configure(text="PLAY")
+            self.play_button.configure(text=ICON_PLAY)
         else:
             os.kill(self.music_process.pid, signal.SIGCONT)
             self.is_playing = True
             self.last_update = time.time()
-            self.play_button.configure(text="PAUSE")
+            self.play_button.configure(text=ICON_PAUSE)
 
     def _update_progress(self):
         if self.is_playing:
@@ -343,21 +417,9 @@ class MusicPlayerWindow(ctk.CTk):
             if self.elapsed > self.duration:
                 self.elapsed = self.duration
                 self.is_playing = False
-                self.play_button.configure(text="PLAY")
+                self.play_button.configure(text=ICON_PLAY)
 
-        if self.duration > 0:
-            pct = min(1.0, self.elapsed / self.duration)
-            w = self.progress_track.winfo_width()
-            self.progress_track.coords(self.progress_fill, 0, 0, int(w * pct), 4)
-
-        rem = max(0, self.duration - self.elapsed)
-
-        em, es = int(self.elapsed // 60), int(self.elapsed % 60)
-        rm, rs = int(rem // 60), int(rem % 60)
-
-        self.elapsed_label.configure(text=f"{em:02d}:{es:02d}")
-        self.remaining_label.configure(text=f"-{rm:02d}:{rs:02d}")
-
+        self._update_progress_once()
         self.after(100, self._update_progress)
 
     def _animate(self):
@@ -385,7 +447,7 @@ class MusicPlayerWindow(ctk.CTk):
             y1 = ALTURA_VISUALIZADOR
             y0 = y1 - height
 
-            self.visualizer.create_rectangle(x0, y0, x1, y1, fill="#1a1a1a", outline="#333333", width=1)
+            self.visualizer.create_rectangle(x0, y0, x1, y1, fill="#161616", outline="#2e2e2e", width=1)
 
             cx = (x0 + x1) / 2
             points.append(cx)
