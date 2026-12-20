@@ -13,6 +13,10 @@ except ModuleNotFoundError as erro:
 RAIZ_DO_PROJETO = os.path.dirname(os.path.abspath(__file__))
 notohiis_core.set_project_root(RAIZ_DO_PROJETO)
 
+NOVA_SESSAO = "--nova-sessao" in sys.argv
+if NOVA_SESSAO:
+    sys.argv.remove("--nova-sessao")
+
 from notohiis_core import ActivityLog
 
 QUANTIDADE_LOG = 200
@@ -159,7 +163,7 @@ if __name__ == "__main__":
     AppContext().autocomplete_engine = AutocompleteEngine()
 
     # Inicializa a Janela (UI)
-    app = MainWindow()
+    app = MainWindow(nova_sessao=NOVA_SESSAO)
 
     load_plugins()
 

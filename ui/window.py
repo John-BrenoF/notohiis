@@ -35,7 +35,7 @@ except (ImportError, AttributeError):
 class MainWindow(ctk.CTk):
     """Janela principal do editor Notohiis."""
 
-    def __init__(self):
+    def __init__(self, nova_sessao: bool = False):
         super().__init__()
 
         self.title("Notohiis")
@@ -59,7 +59,7 @@ class MainWindow(ctk.CTk):
         self.ctx = AppContext()
         self.ctx.set_window(self)
         self.load_theme(SessionManager.load_theme_pref())
-        self.ctx.project_root = SessionManager.load_session()
+        self.ctx.project_root = None if nova_sessao else SessionManager.load_session()
         self.ctx.smart_tab_hiding = SessionManager.get_ui_setting("smart_tab_hiding", True)
         self.ctx.sidebar_tree_navigation = bool(SessionManager.get_ui_setting("sidebar_tree_navigation", False))
         self.ctx.current_file = "Novo Arquivo"

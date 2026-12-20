@@ -15,7 +15,6 @@ import customtkinter as ctk
 import pyte
 from notohiis_core import AppContext
 from notohiis_core import THEME_CHANGED
-from notohiis_core import SessionManager
 
 HEX_RE = re.compile(r"^[0-9a-fA-F]{6}$")
 EXIT_RE = re.compile(rb"\x1b\]133;D;?(\d*)?(?:\x07|\x1b\\)")
@@ -322,7 +321,7 @@ class TerminalPlugin:
         self.temp_paths = temp_paths
         self.master_fd, self.slave_fd = pty.openpty()
         
-        cwd = SessionManager.load_session()
+        cwd = getattr(self.ctx, "project_root", None)
         if not cwd or not os.path.isdir(cwd):
             cwd = None
 
