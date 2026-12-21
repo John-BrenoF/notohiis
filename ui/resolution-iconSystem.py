@@ -48,6 +48,48 @@ APELIDOS = {
     "gitignore": "git", "gitattributes": "git", "gitmodules": "git",
     "dockerfile": "docker", "gnumakefile": "makefile",
     "cmakelists": "cmake", "licence": "license", "copying": "license",
+    "gemfile": "gemfile", "vagrantfile": "vagrant", "justfile": "just",
+    "taskfile": "taskfile", "eslintrc": "eslint", "prettierrc": "prettier",
+    "babelrc": "babel", "npmrc": "npm", "yarnrc": "yarn",
+    "pyx": "python",
+    "edn": "clojure", "fsx": "fsharp",
+    "ml": "ocaml", "mli": "ocaml",
+    "m": "objective-c", "mm": "objective-c",
+    "f": "fortran", "f90": "fortran", "f95": "fortran", "for": "fortran",
+    "d": "d", "cr": "crystal", "nix": "nix",
+    "tf": "terraform", "tfvars": "terraform",
+    "proto": "proto", "graphql": "graphql", "gql": "graphql",
+    "prisma": "prisma", "sol": "solidity",
+    "wasm": "webassembly", "wat": "webassembly",
+    "nim": "nim", "odin": "odin", "v": "vlang", "zig": "zig",
+    "hx": "haxe", "gleam": "gleam", "rkt": "racket",
+    "scm": "scheme", "ss": "scheme", "tcl": "tcl",
+    "sv": "verilog", "svh": "verilog", "vhd": "verilog",
+    "pde": "processing", "gd": "godot", "asm": "assembly",
+    "coffee": "coffee", "litcoffee": "coffee", "elm": "elm",
+    "purs": "purescript",
+    "pas": "pascal", "pp": "pascal", "dpr": "pascal",
+    "cob": "cobol", "cbl": "cobol", "pro": "prolog",
+    "sas": "sas", "mat": "matlab", "sbt": "scala",
+    "mdx": "mdx", "adoc": "asciidoc", "asciidoc": "asciidoc",
+    "tex": "tex", "bib": "bibliography",
+    "xhtml": "html", "dtd": "xml", "xsl": "xml", "xslt": "xml", "xsd": "xml",
+    "hbs": "handlebars", "njk": "nunjucks", "jade": "pug",
+    "haml": "haml", "slim": "slim", "twig": "twig", "jinja": "jinja",
+    "liquid": "liquid", "razor": "razor", "cshtml": "razor",
+    "mjml": "mjml", "marko": "markojs",
+    "plist": "settings",
+    "dylib": "dll", "class": "javaclass", "war": "jar",
+    "apk": "android", "aab": "android", "snap": "snapcraft",
+    "avif": "image", "heic": "image", "raw": "image",
+    "psd": "adobe-photoshop", "ai": "adobe-illustrator", "eps": "adobe-illustrator",
+    "sketch": "sketch", "fig": "figma", "drawio": "drawio",
+    "ape": "audio", "wmv": "video", "mpg": "video",
+    "mpeg": "video", "3gp": "video",
+    "lz": "zip", "lzma": "zip", "lz4": "zip", "cab": "zip",
+    "mobi": "epub", "azw3": "epub", "fb2": "epub", "key": "key",
+    "srt": "subtitles", "vtt": "subtitles", "ass": "subtitles", "ssa": "subtitles",
+    "styl": "stylus", "ng": "angular",
 }
 
 _cache_caminho = {}
@@ -96,11 +138,50 @@ def caminho_do_icone(nome):
     return None
 
 
+APELIDOS_PASTA = {
+    "img": "images", "image": "images", "imagens": "images",
+    "doc": "docs", "documento": "docs", "documentos": "docs",
+    "downloads": "download", "baixados": "download",
+    "teste": "test", "testes": "test", "spec": "test", "specs": "test",
+    "fonte": "font", "fontes": "font", "fonts": "font",
+    "videos": "video", "audios": "audio",
+    "configs": "config", "configuration": "config", "configuracoes": "config",
+    "util": "utils", "utilities": "utils",
+    "libs": "lib", "biblioteca": "lib", "bibliotecas": "lib",
+    "node_modules": "node",
+    "source": "src", "sources": "src", "codigo": "src", "codigos": "src",
+    "nucleo": "core", "kernel": "core",
+    "interface": "ui", "interfaces": "ui", "frontend": "ui",
+    "icon": "svg", "icons": "svg", "icones": "svg",
+    "tema": "theme", "temas": "theme", "themes": "theme",
+    "plugins": "plugin", "extensoes": "plugin",
+    "build": "dist", "out": "dist", "output": "dist", "saida": "dist",
+    "static": "public", "estaticos": "public",
+    "inicio": "home", "raiz": "home",
+    "mac": "macos", "win": "windows",
+    "js": "javascript", "ts": "typescript", "py": "python",
+    "logs": "log", "tmp": "temp", "temporarios": "temp",
+    "backups": "backup",
+    "repo": "repository", "repositorio": "repository", "repositorios": "repository",
+    "imagens": "images",
+}
+
+
 def caminho_de_pasta(nome):
     chave = _norm(nome)
     if not chave:
         return None
-    return _resolver("folder-" + chave) or _resolver(ICONE_PASTA_GENERICA)
+    chaves = [chave]
+    if chave.endswith("s") and not chave.endswith("ss"):
+        chaves.append(chave[:-1])
+    alvo = APELIDOS_PASTA.get(chave)
+    if alvo:
+        chaves.append(alvo)
+    for candidata in chaves:
+        achado = _resolver("folder-" + candidata)
+        if achado:
+            return achado
+    return _resolver(ICONE_PASTA_GENERICA)
 
 
 def existe(nome):

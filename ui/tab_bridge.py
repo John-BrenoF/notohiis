@@ -7,6 +7,7 @@
 # This program is free software: you can redistribute it and/or modify it
 # under the terms of the LUMEJ v1.0 license. See the LICENSE file in the repository.
 
+import importlib
 import os
 import tkinter as tk
 from tkinter import filedialog
@@ -15,6 +16,11 @@ from notohiis_core import AppContext
 from notohiis_core import BufferManager
 from ui.shortcuts import ShortcutManager
 from ui.zoom import ZoomManager
+
+try:
+    ICON_SYSTEM = importlib.import_module("ui.resolution-iconSystem")
+except Exception:
+    ICON_SYSTEM = None
 
 try:
     from notohiis_core import TabManager
@@ -78,7 +84,7 @@ class TabBridge:
             self.tab_row, bd=0, highlightthickness=0,
             bg=tab_bg, height=self._altura_aba + 4,
         )
-        self.tab_canvas.pack(fill="x", side="left", padx=(6, 0))
+        self.tab_canvas.pack(fill="x", side="left", padx=(6, 0), expand=True)
 
         self.scroll_frame = ctk.CTkFrame(self.tab_canvas, fg_color="transparent")
         self.canvas_window = self.tab_canvas.create_window(
@@ -401,6 +407,34 @@ class TabBridge:
         elif x + largura_aba > fim - 8:
             destino = (x + largura_aba + 8 - largura_canvas) / conteudo
             self.tab_canvas.xview_moveto(min(1.0, destino))
+        self._encaixar_na_aba(conteudo, largura_canvas, x, largura_aba)
+
+    def _encaixar_na_aba(self, conteudo, largura_canvas, x, largura_aba):
+        if not self.tab_buttons:
+            return
+        inicio = self.tab_canvas.xview()[0] * conteudo
+        limite = max(0.0, conteudo - largura_canvas)
+        minimo = max(0.0, x + largura_aba + 8 - largura_canvas)
+        maximo = min(x, limite)
+        inicios = sorted(
+            fr.winfo_rootx() - self.scroll_frame.winfo_rootx()
+            for fr, _, _ in self.tab_buttons.values()
+        )
+        candidatos = [s for s in inicios if minimo - 0.5 <= s <= maximo + 0.5]
+        if not candidatos:
+            return
+        melhor = min(candidatos, key=lambda s: abs(s - inicio))
+        if abs(melhor - inicio) >= 1:
+            self.tab_canvas.xview_moveto(melhor / conteudo)
+
+    def _icone_aba(self, tab):
+        if ICON_SYSTEM is None:
+            return None
+        try:
+            nome = os.path.basename(tab.path) if tab.path else tab.display_name
+            return ICON_SYSTEM.imagem_ctk(nome, max(14, self._altura_aba - 8))
+        except Exception:
+            return None
 
     def _fonte_atual(self):
         if self._fonte_aba_base is None:
@@ -442,9 +476,11 @@ class TabBridge:
             return
 
         fonte = self._fonte_atual()
-        for _, button, close_button in self.tab_buttons.values():
+        abas = {t.id: t for t in self.ctx.tab_manager.get_tabs()}
+        for tab_id, (_, button, close_button) in self.tab_buttons.items():
             button.configure(
                 width=self._largura_aba, height=self._altura_aba, font=fonte,
+                image=self._icone_aba(abas[tab_id]) if tab_id in abas else None,
             )
             close_button.configure(
                 width=self._largura_fecha, height=self._altura_aba, font=fonte,
@@ -483,7 +519,11 @@ class TabBridge:
 
                 tab_frame.pack(side="left", padx=(0, 4), pady=2)
 
-                button.configure(text=tab.display_name, text_color=active_fg if active else inactive_fg)
+                button.configure(
+                    text=tab.display_name,
+                    text_color=active_fg if active else inactive_fg,
+                    image=self._icone_aba(tab),
+                )
             else:
                 tab_frame = ctk.CTkFrame(self.scroll_frame, fg_color="transparent")
                 tab_frame.pack(side="left", padx=(0, 4), pady=2)
@@ -491,6 +531,8 @@ class TabBridge:
                 button = ctk.CTkButton(
                     tab_frame,
                     text=tab.display_name,
+                    image=self._icone_aba(tab),
+                    compound="left",
                     width=self._largura_aba,
                     height=self._altura_aba,
                     corner_radius=0,
