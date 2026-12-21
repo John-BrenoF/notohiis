@@ -8,6 +8,7 @@
 
 import customtkinter as ctk
 import tkinter as tk
+import importlib
 import os
 from notohiis_core import FileManager
 from notohiis_core import AppContext
@@ -22,6 +23,11 @@ except ImportError:
     FileNameSearchPanel = None
 
 SIDEBAR_BUTTONS_ADDED = "sidebar_buttons_added"
+
+try:
+    ICON_SYSTEM = importlib.import_module("ui.resolution-iconSystem")
+except Exception:
+    ICON_SYSTEM = None
 
 class Sidebar(ctk.CTkFrame):
     """Explorador de arquivos lateral."""
@@ -350,12 +356,14 @@ class Sidebar(ctk.CTkFrame):
             self._show_error(f"Erro ao ler diretório:\n{str(error)}")
             return None
 
+    def _seta(self, path):
+        if path is not None and AppContext().sidebar_tree_navigation:
+            return "▾ " if path in self.expanded_paths else "▸ "
+        return ""
+
     def _get_icon(self, name, is_dir, path=None):
         if is_dir:
-            if path is not None and AppContext().sidebar_tree_navigation:
-                caret = "▾ " if path in self.expanded_paths else "▸ "
-                return f"{caret}{self.DIR_ICON}"
-            return self.DIR_ICON
+            return f"{self._seta(path)}{self.DIR_ICON}"
         ext = os.path.splitext(name)[1].lower()
         return self.ICON_MAP.get(ext, self.DEFAULT_ICON)
 
@@ -363,10 +371,27 @@ class Sidebar(ctk.CTkFrame):
         icon = self._get_icon(name, is_dir, path)
         theme = AppContext().theme.get("sidebar", {})
         self.item_paths_ordered.append(path)
-        
+
+        imagem = None
+        if ICON_SYSTEM is not None:
+            try:
+                if is_dir:
+                    imagem = ICON_SYSTEM.imagem_ctk_pasta(name)
+                else:
+                    imagem = ICON_SYSTEM.imagem_ctk(name)
+            except Exception:
+                imagem = None
+
+        if imagem is not None:
+            texto = f"{self._seta(path) if is_dir else ''}{name}"
+        else:
+            texto = f"{icon}    {name}"
+
         btn = ctk.CTkButton(
             self.scrollable_frame, 
-            text=f"{icon}    {name}",
+            text=texto,
+            image=imagem,
+            compound="left",
             anchor="w",
             fg_color="transparent",
             text_color=theme.get("fg", "#cccccc"),
