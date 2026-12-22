@@ -240,6 +240,23 @@ class TagPointsPlugin:
             pass
         return getattr(self, "_last_click_pos", (None, None))
 
+    def _encaixar(self, widget, px, py, larg, alt):
+        screen_w = widget.winfo_screenwidth()
+        screen_h = widget.winfo_screenheight()
+        janela = self.ctx.window if self.ctx else None
+        try:
+            ox, oy = janela.winfo_rootx(), janela.winfo_rooty()
+            ow, oh = janela.winfo_width(), janela.winfo_height()
+        except Exception:
+            ox, oy, ow, oh = 0, 0, screen_w, screen_h
+        min_x = max(4, ox + 4)
+        min_y = max(4, oy + 4)
+        max_x = min(screen_w - larg - 4, ox + ow - larg - 4)
+        max_y = min(screen_h - alt - 4, oy + oh - alt - 4)
+        x = min(max(px, min_x), max(min_x, max_x))
+        y = min(max(py, min_y), max(min_y, max_y))
+        return x, y
+
     def _close_active_menu(self):
         active = getattr(self, "_active_menu", None)
         if active is not None:
@@ -370,8 +387,10 @@ class TagPointsPlugin:
             pass
 
         self._active_menu = menu
+        self._ancora_menu = (event.x_root, event.y_root)
         paleta = self._paleta()
         interactive_widgets = []
+        expandables = []
 
         card = ctk.CTkFrame(
             menu, corner_radius=8, border_width=1,
@@ -388,26 +407,6 @@ class TagPointsPlugin:
                 pass
             if getattr(self, "_active_menu", None) is menu:
                 self._active_menu = None
-
-        def reposition():
-            if not menu.winfo_exists():
-                return
-            menu.update_idletasks()
-            w = menu.winfo_reqwidth()
-            h = menu.winfo_reqheight()
-            screen_w = menu.winfo_screenwidth()
-            screen_h = menu.winfo_screenheight()
-
-            # Centralizado na tela (guardado para uso futuro, se quiser voltar a usar)
-            # x = max(0, (screen_w - w) // 2)
-            # y = max(0, (screen_h - h) // 2)
-
-            mx, my = self._get_mouse_position()
-            if mx is None:
-                mx, my = screen_w // 2, screen_h // 2
-            x = min(max(0, mx), max(0, screen_w - w - 10))
-            y = min(max(0, my), max(0, screen_h - h - 10))
-            menu.geometry(f"{w}x{h}+{x}+{y}")
 
         def run_and_close(command):
             def handler():
@@ -434,21 +433,27 @@ class TagPointsPlugin:
         def add_separator():
             ctk.CTkFrame(card, height=1, fg_color=paleta["sep"]).pack(fill="x", padx=12, pady=6)
 
+        def alternar(content, abrir):
+            if abrir:
+                content.pack(fill="x", pady=(2, 4))
+            else:
+                content.pack_forget()
+
         def add_expandable(title):
             wrapper = ctk.CTkFrame(card, fg_color="transparent")
             wrapper.pack(fill="x", padx=8, pady=2)
 
             content = ctk.CTkFrame(wrapper, fg_color="transparent")
             state = {"open": False}
+            expandables.append(content)
 
             def toggle():
                 state["open"] = not state["open"]
                 if state["open"]:
                     header_btn.configure(text=f"▾  {title}")
-                    content.pack(fill="x", pady=(2, 4))
                 else:
                     header_btn.configure(text=f"▸  {title}")
-                    content.pack_forget()
+                alternar(content, state["open"])
                 reposition()
 
             header_btn = ctk.CTkButton(
@@ -540,6 +545,25 @@ class TagPointsPlugin:
             widget.bind("<FocusOut>", schedule_focus_check, add="+")
 
         menu.bind("<Escape>", lambda e: close_menu())
+
+        for conteudo in expandables:
+            alternar(conteudo, True)
+        menu.update_idletasks()
+        larg_max = menu.winfo_reqwidth()
+        alt_max = menu.winfo_reqheight()
+        for conteudo in expandables:
+            alternar(conteudo, False)
+        menu.update_idletasks()
+
+        posicao = self._encaixar(menu, event.x_root, event.y_root, larg_max, alt_max)
+
+        def reposition():
+            if not menu.winfo_exists():
+                return
+            menu.update_idletasks()
+            w = menu.winfo_reqwidth()
+            h = menu.winfo_reqheight()
+            menu.geometry(f"{w}x{h}+{posicao[0]}+{posicao[1]}")
 
         def reveal():
             if not menu.winfo_exists():
@@ -751,11 +775,14 @@ class TagPointsPlugin:
             # x = max(0, (screen_w - w) // 2)
             # y = max(0, (screen_h - h) // 2)
 
-            mx, my = self._get_mouse_position()
-            if mx is None:
-                mx, my = screen_w // 2, screen_h // 2
-            x = min(max(0, mx), max(0, screen_w - w - 10))
-            y = min(max(0, my), max(0, screen_h - h - 10))
+            ancora = getattr(self, "_ancora_menu", None)
+            if ancora and ancora[0] is not None:
+                mx, my = ancora
+            else:
+                mx, my = self._get_mouse_position()
+                if mx is None:
+                    mx, my = screen_w // 2, screen_h // 2
+            x, y = self._encaixar(dialog, mx, my, w, h)
             dialog.geometry(f"{w}x{h}+{x}+{y}")
 
         def reveal():
