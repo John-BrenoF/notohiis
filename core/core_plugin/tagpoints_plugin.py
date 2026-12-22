@@ -22,7 +22,15 @@ class TagPointsPlugin:
             "Roxo": "#a55eea",
             "Laranja": "#ff8f1f",
             "Ciano": "#17c9e0",
-            "Rosa": "#ff2d95"
+            "Rosa": "#ff2d95",
+            "Coral": "#ff7f50",
+            "Lima": "#a3cb38",
+            "Verde-Água": "#00b894",
+            "Anil": "#4834d4",
+            "Lavanda": "#b388ff",
+            "Dourado": "#e1b12c",
+            "Rosa-Claro": "#fd79a8",
+            "Cinza": "#95a5a6"
         }
         self._tooltip_window = None
 
@@ -242,6 +250,104 @@ class TagPointsPlugin:
                 pass
             self._active_menu = None
 
+    def _rgb(self, cor):
+        if isinstance(cor, (tuple, list)) and len(cor) >= 3:
+            return (int(cor[0]), int(cor[1]), int(cor[2]))
+        cor = (cor or "").lstrip("#")
+        if len(cor) != 6:
+            return (0, 0, 0)
+        try:
+            return (int(cor[0:2], 16), int(cor[2:4], 16), int(cor[4:6], 16))
+        except ValueError:
+            return (0, 0, 0)
+
+    def _hex(self, rgb) -> str:
+        return "#{:02x}{:02x}{:02x}".format(
+            *(max(0, min(255, int(v))) for v in rgb)
+        )
+
+    def _misturar(self, a: str, b: str, t: float) -> str:
+        ra, ga, ba = self._rgb(a)
+        rb, gb, bb = self._rgb(b)
+        return self._hex((ra + (rb - ra) * t, ga + (gb - ga) * t, ba + (bb - ba) * t))
+
+    def _brilho(self, cor: str, fator: float) -> str:
+        alvo = (255, 255, 255) if fator >= 1 else (0, 0, 0)
+        return self._misturar(cor, alvo, min(1.0, abs(fator - 1)))
+
+    def _texto_sobre(self, cor: str) -> str:
+        r, g, b = self._rgb(cor)
+        return "#1b1b1b" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#ffffff"
+
+    def _contraste(self, a, b) -> float:
+        def luminancia(cor):
+            r, g, bl = (v / 255 for v in self._rgb(cor))
+
+            def f(c):
+                return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(bl)
+
+        la, lb = luminancia(a), luminancia(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+    def _garantir_contraste(self, cor, fundo, alvo: float = 4.5) -> str:
+        if self._contraste(cor, fundo) >= alvo:
+            return cor
+        r, g, b = self._rgb(fundo)
+        claro = (0.299 * r + 0.587 * g + 0.114 * b) > 140
+        extremo = "#000000" if claro else "#ffffff"
+        atual = cor
+        for t in (0.2, 0.4, 0.6):
+            atual = self._misturar(cor, extremo, t)
+            if self._contraste(atual, fundo) >= alvo:
+                break
+        return atual
+
+    def _paleta(self) -> Dict[str, str]:
+        tema: Dict[str, Any] = {}
+        try:
+            if self.ctx:
+                tema = self.ctx.theme or {}
+        except Exception:
+            tema = {}
+
+        editor = tema.get("editor") or {}
+        sidebar = tema.get("sidebar") or {}
+        syntax = tema.get("syntax") or {}
+
+        bg = editor.get("bg") or sidebar.get("bg") or "#16171d"
+        fg = editor.get("fg") or sidebar.get("fg") or "#e6e6e6"
+        accent = self._garantir_contraste(
+            sidebar.get("text_active")
+            or syntax.get("function")
+            or syntax.get("definition")
+            or "#4d9fe0",
+            bg, 4.5
+        )
+        accent_texto = self._texto_sobre(accent)
+        r, g, b = self._rgb(accent_texto)
+        texto_claro = (0.299 * r + 0.587 * g + 0.114 * b) > 140
+        danger = self._garantir_contraste(
+            syntax.get("constant") or "#e06c75", bg, 4.5
+        )
+
+        return {
+            "bg": bg,
+            "campo": self._misturar(bg, fg, 0.05),
+            "fg": fg,
+            "mudo": self._garantir_contraste(
+                sidebar.get("label") or self._misturar(fg, bg, 0.45), bg, 3.5
+            ),
+            "hover": sidebar.get("hover") or self._brilho(bg, 1.35),
+            "borda": self._misturar(bg, fg, 0.22),
+            "sep": self._misturar(bg, fg, 0.16),
+            "accent": accent,
+            "accent_hover": self._brilho(accent, 0.82 if texto_claro else 1.18),
+            "accent_texto": accent_texto,
+            "danger": danger,
+        }
+
     def _show_context_menu(self, event, line: int):
         if not self.ctx.window:
             return
@@ -264,12 +370,13 @@ class TagPointsPlugin:
             pass
 
         self._active_menu = menu
+        paleta = self._paleta()
         interactive_widgets = []
 
         card = ctk.CTkFrame(
             menu, corner_radius=8, border_width=1,
-            border_color=("#d0d0d0", "#2a2c35"),
-            fg_color=("#f5f5f5", "#16171d")
+            border_color=paleta["borda"],
+            fg_color=paleta["bg"]
         )
         card.pack(fill="both", expand=True)
 
@@ -314,8 +421,8 @@ class TagPointsPlugin:
                 card, text=text, anchor="w",
                 font=("Segoe UI", 11),
                 fg_color="transparent",
-                hover_color=("#ececec", "#2d313c"),
-                text_color=("#c0392b", "#e06c75") if danger else ("#2a2a2a", "#e6e6e6"),
+                hover_color=paleta["hover"],
+                text_color=paleta["danger"] if danger else paleta["fg"],
                 corner_radius=6, height=32, width=250,
                 command=run_and_close(command) if enabled else None,
                 state="normal" if enabled else "disabled"
@@ -325,7 +432,7 @@ class TagPointsPlugin:
             return btn
 
         def add_separator():
-            ctk.CTkFrame(card, height=1, fg_color=("#e2e2e2", "#3a3f4b")).pack(fill="x", padx=12, pady=6)
+            ctk.CTkFrame(card, height=1, fg_color=paleta["sep"]).pack(fill="x", padx=12, pady=6)
 
         def add_expandable(title):
             wrapper = ctk.CTkFrame(card, fg_color="transparent")
@@ -348,8 +455,8 @@ class TagPointsPlugin:
                 wrapper, text=f"▸  {title}", anchor="w",
                 font=("Segoe UI", 11),
                 fg_color="transparent",
-                hover_color=("#ececec", "#2d313c"),
-                text_color=("#2a2a2a", "#e6e6e6"),
+                hover_color=paleta["hover"],
+                text_color=paleta["fg"],
                 corner_radius=6, height=32, width=250,
                 command=toggle
             )
@@ -373,7 +480,7 @@ class TagPointsPlugin:
                     grid_row, text="", width=28, height=28, corner_radius=6,
                     fg_color=color_hex, hover_color=color_hex,
                     border_width=3 if color_hex == info.get("color") else 0,
-                    border_color=("#2a2a2a", "#f2f2f2"),
+                    border_color=paleta["fg"],
                     command=run_and_close(lambda c=color_name: self._quick_set_color(line, c))
                 )
                 swatch.pack(side="left", padx=3)
@@ -400,7 +507,7 @@ class TagPointsPlugin:
                     list_content, text=entry_label, anchor="w",
                     font=("Segoe UI", 10),
                     fg_color="transparent",
-                    hover_color=("#ececec", "#2d313c"),
+                    hover_color=paleta["hover"],
                     text_color=l_info.get("color", self.colors["Vermelho"]),
                     corner_radius=6, height=28, width=230,
                     command=run_and_close(lambda l=int(l_key): self._goto_line(l))
@@ -481,6 +588,7 @@ class TagPointsPlugin:
         self._hide_tooltip()
         path_key = self._norm_path(self.ctx.current_file)
         existing = self.data.get(path_key, {}).get(str(line), {})
+        paleta = self._paleta()
 
         dialog = ctk.CTkToplevel(self.ctx.window)
         dialog.overrideredirect(True)
@@ -492,25 +600,27 @@ class TagPointsPlugin:
 
         card = ctk.CTkFrame(
             dialog, corner_radius=8, border_width=1,
-            border_color=("#d0d0d0", "#2a2c35"),
-            fg_color=("#f5f5f5", "#16171d")
+            border_color=paleta["borda"],
+            fg_color=paleta["bg"]
         )
         card.pack(fill="both", expand=True)
 
         ctk.CTkLabel(
             card, text=f"Tag Point · Linha {line}",
             font=("Segoe UI", 12, "bold"),
-            text_color=("#2a2a2a", "#e6e6e6")
+            text_color=paleta["accent"]
         ).pack(pady=(16, 10), padx=18, anchor="w")
 
         ctk.CTkLabel(
             card, text="ALIAS", font=("Segoe UI", 9, "bold"),
-            text_color=("#8a8a8a", "#8f96a3"), anchor="w"
+            text_color=paleta["mudo"], anchor="w"
         ).pack(fill="x", padx=18)
         alias_entry = ctk.CTkEntry(
             card, width=260, height=34, corner_radius=6,
-            border_width=1, border_color=("#d5d5d5", "#3a3f4b"),
-            fg_color=("#ffffff", "#1b1d24"),
+            border_width=1, border_color=paleta["borda"],
+            fg_color=paleta["campo"],
+            text_color=paleta["fg"],
+            placeholder_text_color=paleta["mudo"],
             placeholder_text="Nome da marcação"
         )
         alias_entry.insert(0, existing.get("alias", ""))
@@ -518,12 +628,14 @@ class TagPointsPlugin:
 
         ctk.CTkLabel(
             card, text="DESCRIÇÃO", font=("Segoe UI", 9, "bold"),
-            text_color=("#8a8a8a", "#8f96a3"), anchor="w"
+            text_color=paleta["mudo"], anchor="w"
         ).pack(fill="x", padx=18)
         desc_entry = ctk.CTkEntry(
             card, width=260, height=34, corner_radius=6,
-            border_width=1, border_color=("#d5d5d5", "#3a3f4b"),
-            fg_color=("#ffffff", "#1b1d24"),
+            border_width=1, border_color=paleta["borda"],
+            fg_color=paleta["campo"],
+            text_color=paleta["fg"],
+            placeholder_text_color=paleta["mudo"],
             placeholder_text="Descrição breve (opcional)"
         )
         desc_entry.insert(0, existing.get("desc", ""))
@@ -531,7 +643,7 @@ class TagPointsPlugin:
 
         ctk.CTkLabel(
             card, text="COR", font=("Segoe UI", 9, "bold"),
-            text_color=("#8a8a8a", "#8f96a3"), anchor="w"
+            text_color=paleta["mudo"], anchor="w"
         ).pack(fill="x", padx=18)
 
         current_color = existing.get("color", self.colors["Vermelho"])
@@ -555,7 +667,7 @@ class TagPointsPlugin:
                 btn = ctk.CTkButton(
                     swatch_row, text="", width=28, height=28, corner_radius=6,
                     fg_color=color_hex, hover_color=color_hex,
-                    border_color=("#2a2a2a", "#f2f2f2"),
+                    border_color=paleta["fg"],
                     command=lambda c=color_hex: select_color(c)
                 )
                 btn.pack(side="left", padx=3)
@@ -590,16 +702,17 @@ class TagPointsPlugin:
             button_row, text="Cancelar", command=close_dialog, width=118, height=34,
             corner_radius=6,
             fg_color="transparent", border_width=1,
-            border_color=("#c0c0c0", "#555555"),
-            text_color=("#444444", "#cfcfcf"),
-            hover_color=("#ececec", "#31343f")
+            border_color=paleta["borda"],
+            text_color=paleta["fg"],
+            hover_color=paleta["hover"]
         )
         cancel_btn.pack(side="left")
 
         confirm_btn = ctk.CTkButton(
             button_row, text="Confirmar", command=save_tag, width=118, height=34,
             corner_radius=6,
-            fg_color="#4d9fe0", hover_color="#3f8cc9"
+            fg_color=paleta["accent"], hover_color=paleta["accent_hover"],
+            text_color=paleta["accent_texto"]
         )
         confirm_btn.pack(side="right")
 
@@ -722,43 +835,69 @@ class TagPointsPlugin:
 
     def _show_tooltip(self, event, line_key: str):
         self._hide_tooltip()
-        
+
         path_key = self._norm_path(self.ctx.current_file)
         info = self.data.get(path_key, {}).get(str(line_key), {})
-        
+
         alias = info.get("alias", "").strip()
         desc = info.get("desc", "").strip()
         color = info.get("color", self.colors["Vermelho"])
-        
-        if not alias and not desc:
-            alias = f"Tag Point (Linha {line_key})"
-            
+        paleta = self._paleta()
+
+        if not alias:
+            alias = f"Tag Point · Linha {line_key}"
+
         self._tooltip_window = tk.Toplevel(self.ctx.window)
         self._tooltip_window.overrideredirect(True)
         self._tooltip_window.attributes("-topmost", True)
-        
+
         frame = ctk.CTkFrame(
-            self._tooltip_window, 
-            corner_radius=6, border_width=1, 
-            border_color=color, fg_color=("#f5f5f5", "#16171d")
+            self._tooltip_window,
+            corner_radius=8, border_width=1,
+            border_color=color, fg_color=paleta["bg"]
         )
         frame.pack(fill="both", expand=True)
-        
-        if alias:
-            ctk.CTkLabel(
-                frame, text=alias, font=("Segoe UI", 11, "bold"), text_color=color
-            ).pack(padx=10, pady=(6, 2 if desc else 6), anchor="w")
-            
+
+        header = ctk.CTkFrame(frame, fg_color="transparent")
+        header.pack(fill="x", padx=10, pady=(8, 0))
+
+        ctk.CTkLabel(
+            header, text="", width=11, height=11, corner_radius=5,
+            fg_color=color, text_color=color
+        ).pack(side="left", padx=(0, 7))
+
+        ctk.CTkLabel(
+            header, text=alias, font=("Segoe UI", 11, "bold"),
+            text_color=paleta["fg"]
+        ).pack(side="left")
+
+        ctk.CTkLabel(
+            frame, text=f"Linha {line_key}",
+            font=("Segoe UI", 9), text_color=paleta["mudo"]
+        ).pack(padx=10, pady=(2, 0), anchor="w")
+
         if desc:
+            ctk.CTkFrame(frame, height=1, fg_color=paleta["sep"]).pack(
+                fill="x", padx=10, pady=(7, 0)
+            )
             ctk.CTkLabel(
-                frame, text=desc, font=("Segoe UI", 10), text_color=("#555555", "#aaaaaa")
-            ).pack(padx=10, pady=(0, 6), anchor="w")
-            
+                frame, text=desc, font=("Segoe UI", 10),
+                text_color=paleta["fg"], justify="left", wraplength=290
+            ).pack(padx=10, pady=(6, 9), anchor="w")
+        else:
+            ctk.CTkFrame(frame, height=1, fg_color="transparent").pack(pady=(0, 7))
+
         mx, my = self._get_mouse_position()
         if mx is None or my is None:
             mx, my = event.x_root, event.y_root
-            
-        self._tooltip_window.geometry(f"+{mx + 15}+{my + 15}")
+
+        for _ in range(2):
+            larg = self._tooltip_window.winfo_width() or 220
+            alt = self._tooltip_window.winfo_height() or 80
+            x = min(mx + 15, self._tooltip_window.winfo_screenwidth() - larg - 8)
+            y = min(my + 15, self._tooltip_window.winfo_screenheight() - alt - 8)
+            self._tooltip_window.geometry(f"+{max(4, x)}+{max(4, y)}")
+            self._tooltip_window.update_idletasks()
 
     def _hide_tooltip(self, event=None):
         if getattr(self, "_tooltip_window", None):
