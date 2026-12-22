@@ -32,6 +32,9 @@ class RustSyntaxLexer:
         r"|HashMap|HashSet|BTreeMap|BTreeSet|Path|PathBuf|OsString"
         r"|Ordering|Error|Iterator|Some|None|Ok|Err|Copy|Clone|Debug|Default|Display"
         r"|Drop|From|Into|ToString)\b)",
+        r"(?P<constante>\b[A-Z][A-Z0-9_]+\b)",
+        r"(?P<classe>\b[A-Z][A-Za-z0-9_]*\b)",
+        r"(?P<funcao>\b[a-zA-Z_]\w*(?=\s*\())",
         r"(?P<numero>\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+"
         r"|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d[\d_]*)?)"
         r"(?:[iu](?:8|16|32|64|128|size)|f(?:32|64))?)",
@@ -52,6 +55,9 @@ class RustSyntaxLexer:
         "macro_nome": "builtin",
         "caminho": "builtin",
         "tipo": "builtin",
+        "constante": "constant",
+        "classe": "type",
+        "funcao": "function",
         "numero": "number",
     }
 
@@ -77,6 +83,9 @@ class RustSyntaxPlugin:
         "comment": "#6272a4",
         "number": "#bd93f9",
         "definition": "#50fa7b",
+        "function": "#7aa2f7",
+        "constant": "#ffb86c",
+        "type": "#e5c07b",
     }
 
     def __init__(self, ctx):

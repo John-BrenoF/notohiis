@@ -13,7 +13,11 @@
         "string": "#ffcc00",
         "comment": "#555555",
         "number": "#bd93f9",
-        "definition": "#ffffff"
+        "definition": "#ffffff",
+        "module": "#9d9dff",
+        "function": "#00ff9d",
+        "constant": "#ff8c00",
+        "type": "#ff79c6"
     },
     "status_bar": {
         "bg": "#080808",

@@ -15,6 +15,10 @@ class PythonSyntaxLexer:
         ),
         (r'#.*', [(0, "comment")]),
         (
+            r'(?m)^[ \t]*(import|from)\s+([A-Za-z_][\w.]*)',
+            [(1, "keyword"), (2, "module")],
+        ),
+        (
             # "def nome" / "class Nome": destaca a keyword e o identificador em um único match
             r'\b(def|class)\b(\s+)([a-zA-Z_]\w*)',
             [(1, "keyword"), (3, "definition")],
@@ -37,6 +41,9 @@ class PythonSyntaxLexer:
             [(0, "builtin")],
         ),
         (r'\b(self|cls)\b', [(0, "definition")]),
+        (r'\b(?:[A-Z][A-Z0-9_]+|__\w+__)\b', [(0, "constant")]),
+        (r'\b[A-Z]\w*\b', [(0, "type")]),
+        (r'\b[A-Za-z_]\w*(?=\s*\()', [(0, "function")]),
         # Aceita inteiros, floats e notação científica (melhoria sem trocar a tag)
         (r'\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b', [(0, "number")]),
     ]
