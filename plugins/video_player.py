@@ -5,6 +5,9 @@ Dependências: pip install opencv-python Pillow
 """
 
 import os
+import ctypes
+import signal
+import subprocess
 import threading
 import queue
 import time
@@ -43,6 +46,64 @@ class VideoPlayerCanvas(ctk.CTkCanvas):
                 y = (canvas_h - new_h) // 2
                 self.create_image(x, y, image=self.photo, anchor="nw")
 
+_LIBC = ctypes.CDLL("libc.so.6", use_errno=True)
+
+def _morrer_com_pai():
+    _LIBC.prctl(1, signal.SIGTERM)
+
+def _tem_audio(caminho):
+    try:
+        saida = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a",
+             "-show_entries", "stream=codec_type", "-of", "csv=p=0", caminho],
+            capture_output=True, text=True, timeout=10,
+        )
+        return bool(saida.stdout.strip())
+    except OSError:
+        return True
+
+class AudioTrack:
+    def __init__(self):
+        self.process = None
+
+    def start(self, caminho, posicao=0.0):
+        self.stop()
+        comando = ["ffplay", "-nodisp", "-autoexit"]
+        if posicao > 0:
+            comando += ["-ss", f"{posicao:.3f}"]
+        comando.append(caminho)
+        try:
+            self.process = subprocess.Popen(
+                comando,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                preexec_fn=_morrer_com_pai,
+            )
+        except OSError:
+            self.process = None
+
+    def pause(self):
+        self._sinal(signal.SIGSTOP)
+
+    def resume(self):
+        self._sinal(signal.SIGCONT)
+
+    def _sinal(self, sinal):
+        if self.process and self.process.poll() is None:
+            try:
+                os.kill(self.process.pid, sinal)
+            except OSError:
+                pass
+
+    def stop(self):
+        if self.process:
+            self._sinal(signal.SIGCONT)
+            try:
+                self.process.terminate()
+            except OSError:
+                pass
+            self.process = None
+
 class VideoPlayerPlugin:
     """Lógica principal do player de vídeo."""
     EXTENSIONS = {'.mp4', '.avi', '.mkv', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.3gp', '.ogv'}
@@ -62,6 +123,9 @@ class VideoPlayerPlugin:
         self.total_frames = 0
         self.current_frame_idx = 0
         self.loop_id = 0
+        self.audio = AudioTrack()
+        self.current_path = None
+        self._audio_seek_after = None
 
     def _inject_ui(self):
         if not hasattr(self, 'btn_view') and self.ctx.status_bar:
@@ -182,13 +246,17 @@ class VideoPlayerPlugin:
             self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 30
             
         self.slider.configure(to=self.total_frames)
-        
+        self.current_path = path
+
         self.stop_event.clear()
         self.playing = True
         self.btn_play.configure(text="⏸")
         while not self.frame_queue.empty():
             try: self.frame_queue.get_nowait()
             except queue.Empty: break
+
+        if _tem_audio(path):
+            self.audio.start(path)
 
         # Inicia thread de leitura
         threading.Thread(target=self._reader_thread, args=(self.cap,), daemon=True).start()
@@ -199,6 +267,7 @@ class VideoPlayerPlugin:
 
     def _reader_thread(self, cap):
         """Thread para decodificar frames sem travar a UI."""
+        proximo = time.monotonic()
         while not self.stop_event.is_set() and self.cap is cap:
             if self.playing:
                 with self.cap_lock:
@@ -220,9 +289,15 @@ class VideoPlayerPlugin:
                     self.frame_queue.put(img, timeout=1.0)
                 except queue.Full:
                     continue
-                
-                time.sleep(1/self.fps)
+
+                proximo += 1 / self.fps
+                atraso = proximo - time.monotonic()
+                if atraso > 0:
+                    time.sleep(atraso)
+                else:
+                    proximo = time.monotonic()
             else:
+                proximo = time.monotonic()
                 time.sleep(0.1)
 
     def _update_ui_loop(self, loop_id):
@@ -246,6 +321,10 @@ class VideoPlayerPlugin:
     def _toggle_play(self):
         self.playing = not self.playing
         self.btn_play.configure(text="⏸" if self.playing else "▶")
+        if self.playing:
+            self.audio.resume()
+        else:
+            self.audio.pause()
 
     def _on_seek(self, val):
         if self.cap and self.cap.isOpened():
@@ -255,11 +334,38 @@ class VideoPlayerPlugin:
                 while not self.frame_queue.empty():
                     try: self.frame_queue.get_nowait()
                     except queue.Empty: break
+            self._agendar_audio_seek(int(val) / self.fps if self.fps else 0.0)
+
+    def _agendar_audio_seek(self, posicao):
+        if self._audio_seek_after:
+            try:
+                self.ctx.window.after_cancel(self._audio_seek_after)
+            except Exception:
+                pass
+        self._audio_seek_after = self.ctx.window.after(
+            150, lambda: self._reiniciar_audio(posicao)
+        )
+
+    def _reiniciar_audio(self, posicao):
+        self._audio_seek_after = None
+        if not self.current_path:
+            return
+        self.audio.start(self.current_path, posicao)
+        if not self.playing:
+            self.audio.pause()
 
     def _stop_playback(self):
         self.stop_event.set()
         self.loop_id += 1
         self.playing = False
+        self.current_path = None
+        self.audio.stop()
+        if self._audio_seek_after:
+            try:
+                self.ctx.window.after_cancel(self._audio_seek_after)
+            except Exception:
+                pass
+            self._audio_seek_after = None
         with self.cap_lock:
             if self.cap:
                 self.cap.release()
