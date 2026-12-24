@@ -18,8 +18,9 @@ from typing import Optional
 from notohiis_core import AppContext
 from notohiis_core import BufferManager
 from notohiis_core import SessionManager
-from core.plugin_registry import ORIGEM_BLOCO, ORIGEM_CORE, ORIGEM_USUARIO
+from core.plugin_registry import ORIGEM_BLOCO, ORIGEM_CORE, ORIGEM_USUARIO, PASTA_USUARIO
 from infor_app.reader import get_infor
+from ui.dialog.logica.instalar_plugin import instalar_plugin
 
 try:
     from notohiis_core import ThemeManager
@@ -356,12 +357,29 @@ class ControlPanel(ctk.CTkToplevel):
         page.grid_rowconfigure(1, weight=1)
         self._pages["plugins"] = page
 
+        cabecalho = ctk.CTkFrame(page, fg_color="transparent")
+        cabecalho.grid(row=0, column=0, sticky="ew", pady=(0, 16))
+        cabecalho.grid_columnconfigure(0, weight=1)
+
         ctk.CTkLabel(
-            page,
+            cabecalho,
             text="Plugins",
             font=("Segoe UI", 24, "bold"),
             text_color="#f5f6fa",
-        ).grid(row=0, column=0, sticky="w", pady=(0, 16))
+        ).grid(row=0, column=0, sticky="w")
+
+        ctk.CTkButton(
+            cabecalho,
+            text="Instalar plugin",
+            command=self._abrir_instalador,
+            width=158,
+            height=38,
+            corner_radius=8,
+            fg_color="#61afef",
+            hover_color="#4d9fe0",
+            text_color="#0a0d14",
+            font=("Segoe UI", 13, "bold"),
+        ).grid(row=0, column=1, sticky="e")
 
         self.scroll_plugins = ctk.CTkScrollableFrame(
             page,
@@ -535,6 +553,9 @@ class ControlPanel(ctk.CTkToplevel):
 
     def _open_current_theme(self):
         self._open_config(self._get_theme_path(self.selected_theme))
+
+    def _abrir_instalador(self):
+        instalar_plugin(self, os.path.join(_REPO_ROOT, PASTA_USUARIO))
 
     def _render_plugins(self):
         entradas = self.ctx.plugin_registry.listar()
