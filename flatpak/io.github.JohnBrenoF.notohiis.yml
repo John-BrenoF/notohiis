@@ -16,6 +16,8 @@ finish-args:
   - --device=dri
   # Abrir/salvar arquivos (filedialog do Tk usa caminho direto)
   - --filesystem=home
+  # Áudio do player do easter egg (mpv/ffplay falam com pulse/pipewire do host)
+  - --socket=pulseaudio
   # Plugin de Git: repassa `git` para o host via flatpak-spawn --host
   - --talk-name=org.freedesktop.Flatpak
 
