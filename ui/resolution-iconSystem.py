@@ -164,6 +164,23 @@ APELIDOS_PASTA = {
     "backups": "backup",
     "repo": "repository", "repositorio": "repository", "repositorios": "repository",
     "imagens": "images",
+    "__pycache__": "python",
+    "ingestion": "import",
+    "model": "molecule", "models": "molecule",
+    "schema": "json", "schemas": "json",
+    "service": "server", "services": "server",
+    "router": "routes", "routers": "routes",
+    "venv": "packages",
+    "env": "config",
+    "backend": "api",
+    "db": "database", "data": "database",
+    "lang": "i18n", "locales": "i18n",
+    "common": "shared",
+    "vendor": "lib",
+    "photos": "images",
+    "cache": "temp",
+    "repositories": "repository",
+    "workspace": "project",
 }
 
 
