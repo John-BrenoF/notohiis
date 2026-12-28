@@ -276,7 +276,16 @@ fi
 echo "[SUCCESS] Ambiente pronto. Iniciando Notohiis..."
 
 if [ -f "$SCRIPT_DIR/ui/welcome_dev!.py" ]; then
-    "$PYTHON_BIN" "$SCRIPT_DIR/ui/welcome_dev!.py" "$@" || echo "[AVISO] welcome_dev falhou, prosseguindo..."
+    WELCOME_ATIVO=$("$PYTHON_BIN" -c "
+import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get('ui', {}).get('show_welcome', True))
+except Exception:
+    print(True)
+" "$SCRIPT_DIR/ui/preferencias/preferecia.json" 2>/dev/null || echo True)
+    if [ "$WELCOME_ATIVO" = "True" ]; then
+        "$PYTHON_BIN" "$SCRIPT_DIR/ui/welcome_dev!.py" "$@" || echo "[AVISO] welcome_dev falhou, prosseguindo..."
+    fi
 fi
 
 if [ -f "$SCRIPT_DIR/main.py" ]; then

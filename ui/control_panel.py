@@ -289,6 +289,32 @@ class ControlPanel(ctk.CTkToplevel):
             text_color="#73778f",
         ).grid(row=3, column=0, sticky="w", padx=30)
 
+        self.welcome_var = tk.BooleanVar(
+            value=bool(SessionManager.get_ui_setting("show_welcome", True))
+        )
+        self.welcome_checkbox = ctk.CTkCheckBox(
+            settings_row,
+            text="Tela de boas-vindas na inicialização",
+            variable=self.welcome_var,
+            onvalue=True,
+            offvalue=False,
+            font=("Segoe UI", 13, "bold"),
+            text_color="#e2e4ec",
+            fg_color="#61afef",
+            hover_color="#4d9fe0",
+            checkmark_color="#0a0a0d",
+            border_color="#3b3f54",
+            corner_radius=6,
+            command=self._on_welcome_changed,
+        )
+        self.welcome_checkbox.grid(row=4, column=0, sticky="w", pady=(14, 2))
+        ctk.CTkLabel(
+            settings_row,
+            text="Desativada, o Notohiis inicia direto, sem a tela de boas-vindas.",
+            font=("Segoe UI", 11),
+            text_color="#73778f",
+        ).grid(row=5, column=0, sticky="w", padx=30)
+
         preview_section = ctk.CTkFrame(page, fg_color="transparent")
         preview_section.grid(row=5, column=0, sticky="nsew", pady=(8, 0))
         preview_section.grid_columnconfigure(0, weight=1)
@@ -550,6 +576,9 @@ class ControlPanel(ctk.CTkToplevel):
         self.ctx.sidebar_tree_navigation = enabled
         if self.ctx.sidebar:
             self.ctx.sidebar.refresh_explorer()
+
+    def _on_welcome_changed(self):
+        SessionManager.set_ui_setting("show_welcome", bool(self.welcome_var.get()))
 
     def _open_current_theme(self):
         self._open_config(self._get_theme_path(self.selected_theme))
