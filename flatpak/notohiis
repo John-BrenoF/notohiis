@@ -92,8 +92,17 @@ if [ "$modo" = "tui" ]; then
 fi
 
 if [ -f "$STATE/ui/welcome_dev!.py" ]; then
-    python3 "$STATE/ui/welcome_dev!.py" "$@" \
-        || echo "[AVISO] welcome_dev falhou, prosseguindo..." >&2
+    WELCOME_ATIVO=$(python3 -c "
+import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get('ui', {}).get('show_welcome', True))
+except Exception:
+    print(True)
+" "$STATE/ui/preferencias/preferecia.json" 2>/dev/null || echo True)
+    if [ "$WELCOME_ATIVO" = "True" ]; then
+        python3 "$STATE/ui/welcome_dev!.py" "$@" \
+            || echo "[AVISO] welcome_dev falhou, prosseguindo..." >&2
+    fi
 fi
 
 exec python3 "$STATE/main.py" "$@"

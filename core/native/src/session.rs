@@ -105,6 +105,65 @@ impl SessionManager {
     }
 
     #[staticmethod]
+    fn save_project_tabs(project_root: String, tabs: Vec<String>) {
+        let raiz = project_root.trim();
+        if raiz.is_empty() {
+            return;
+        }
+        let caminho = Path::new(SESSION_FILE);
+        let mut data = if caminho.exists() {
+            ler_json(caminho)
+        } else {
+            serde_json::Value::Null
+        };
+        if !data.is_object() {
+            data = serde_json::json!({});
+        }
+
+        let mut por_projeto = data
+            .get("project_tabs")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}));
+        if !por_projeto.is_object() {
+            por_projeto = serde_json::json!({});
+        }
+
+        if tabs.is_empty() {
+            if let Some(mapa) = por_projeto.as_object_mut() {
+                mapa.remove(raiz);
+            }
+        } else {
+            por_projeto[raiz] = serde_json::json!(tabs);
+        }
+        data["project_tabs"] = por_projeto;
+
+        if let Ok(conteudo) = serde_json::to_string(&data) {
+            let _ = fs::write(caminho, conteudo);
+        }
+    }
+
+    #[staticmethod]
+    fn load_project_tabs(project_root: String) -> Vec<String> {
+        let caminho = Path::new(SESSION_FILE);
+        if !caminho.exists() {
+            return Vec::new();
+        }
+        ler_json(caminho)
+            .get("project_tabs")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}))
+            .get(project_root)
+            .cloned()
+            .unwrap_or_default()
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|item| item.as_str().map(|texto| texto.to_string()))
+            .collect()
+    }
+
+    #[staticmethod]
     fn get_recent_projects(py: Python<'_>) -> PyResult<Py<PyAny>> {
         let caminho = Path::new(SESSION_FILE);
         if !caminho.exists() {
@@ -304,6 +363,59 @@ mod testes {
                 let classe = modulo.getattr("SessionManager").unwrap();
                 classe.call_method1("save_session", ("",)).unwrap();
                 assert!(classe.call_method0("load_session").unwrap().is_none());
+            });
+        });
+    }
+
+    #[test]
+    fn project_tabs_isolado_por_projeto() {
+        com_cwd_isolado("sess_tabs", || {
+            Python::attach(|py| {
+                let modulo = PyModule::new(py, "teste").unwrap();
+                register(&modulo).unwrap();
+                let classe = modulo.getattr("SessionManager").unwrap();
+
+                classe
+                    .call_method1("save_project_tabs", ("/projeto/a", vec!["/projeto/a/um.py"]))
+                    .unwrap();
+                classe
+                    .call_method1("save_project_tabs", ("/projeto/b", vec!["/projeto/b/dois.py"]))
+                    .unwrap();
+
+                let a: Vec<String> = classe
+                    .call_method1("load_project_tabs", ("/projeto/a",))
+                    .unwrap()
+                    .extract()
+                    .unwrap();
+                let b: Vec<String> = classe
+                    .call_method1("load_project_tabs", ("/projeto/b",))
+                    .unwrap()
+                    .extract()
+                    .unwrap();
+                let vazio: Vec<String> = classe
+                    .call_method1("load_project_tabs", ("/projeto/c",))
+                    .unwrap()
+                    .extract()
+                    .unwrap();
+                assert_eq!(a, vec!["/projeto/a/um.py".to_string()]);
+                assert_eq!(b, vec!["/projeto/b/dois.py".to_string()]);
+                assert!(vazio.is_empty());
+
+                classe
+                    .call_method1("save_project_tabs", ("/projeto/a", Vec::<String>::new()))
+                    .unwrap();
+                let a_apos: Vec<String> = classe
+                    .call_method1("load_project_tabs", ("/projeto/a",))
+                    .unwrap()
+                    .extract()
+                    .unwrap();
+                let b_apos: Vec<String> = classe
+                    .call_method1("load_project_tabs", ("/projeto/b",))
+                    .unwrap()
+                    .extract()
+                    .unwrap();
+                assert!(a_apos.is_empty());
+                assert_eq!(b_apos, vec!["/projeto/b/dois.py".to_string()]);
             });
         });
     }
