@@ -64,7 +64,7 @@ fn main() {
     let assets = assets::EmbeddedAssets::build();
 
     application().with_assets(assets).run(move |cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(960.0), px(600.0)), cx);
+        let bounds = Bounds::centered(None, size(px(800.0), px(500.0)), cx);
         let titlebar = gpui::TitlebarOptions {
             title: Some("Abrir projeto — tasmafile".into()),
             ..Default::default()
