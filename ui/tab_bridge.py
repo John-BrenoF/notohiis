@@ -14,6 +14,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 from notohiis_core import AppContext
 from notohiis_core import BufferManager
+from notohiis_core import SessionManager
 from ui.shortcuts import ShortcutManager
 from ui.zoom import ZoomManager
 
@@ -56,7 +57,9 @@ class TabBridge:
         self.hide_after_id = None
         self._init_ui()
         self._update_tab_visibility()
-        self.open_new_tab()
+        self._restaurar_abas_projeto()
+        if not self.ctx.tab_manager.get_tabs():
+            self._show_empty_state()
 
     def _init_ui(self):
         self.frame = ctk.CTkFrame(
@@ -194,6 +197,7 @@ class TabBridge:
         self._hide_empty_state()
         self._render_tabs()
         self._load_tab(tab)
+        self.salvar_abas_projeto()
         return tab
 
     def open_file(self, path: str):
@@ -201,7 +205,40 @@ class TabBridge:
         self._hide_empty_state()
         self._render_tabs()
         self._load_tab(tab)
+        self.salvar_abas_projeto()
         return tab
+
+    def _restaurar_abas_projeto(self):
+        if not SessionManager.get_ui_setting("remember_project_tabs", False):
+            return
+        raiz = self.ctx.project_root
+        if not raiz:
+            return
+        self._restaurando = True
+        try:
+            for caminho in SessionManager.load_project_tabs(raiz):
+                if os.path.isfile(caminho):
+                    self.open_file(caminho)
+        finally:
+            self._restaurando = False
+
+    def salvar_abas_projeto(self):
+        if getattr(self, "_restaurando", False):
+            return
+        if not SessionManager.get_ui_setting("remember_project_tabs", False):
+            return
+        raiz = self.ctx.project_root
+        if not raiz:
+            return
+        prefixo = os.path.join(raiz, "")
+        caminhos = []
+        for tab in self.ctx.tab_manager.get_tabs():
+            if not tab.path:
+                continue
+            caminho = os.path.abspath(tab.path)
+            if caminho.startswith(prefixo) and os.path.isfile(caminho):
+                caminhos.append(caminho)
+        SessionManager.save_project_tabs(raiz, caminhos)
 
     def select_tab(self, tab_id: int):
         tab = self.ctx.tab_manager.select_tab(tab_id)
@@ -238,6 +275,7 @@ class TabBridge:
                 self._load_tab(manager.get_active_tab())
             else:
                 self._show_empty_state()
+        self.salvar_abas_projeto()
         return True
 
     def _confirm_unsaved(self, tab) -> str:
@@ -303,6 +341,7 @@ class TabBridge:
         if self.ctx.status_bar:
             self.ctx.status_bar.update_status(1, 0, tab.path)
         self._render_tabs()
+        self.salvar_abas_projeto()
         return True
 
     def save_active_tab(self) -> bool:
@@ -316,6 +355,7 @@ class TabBridge:
                 self.ctx.notify_save()
                 if self.ctx.status_bar:
                     self.ctx.status_bar.update_status(1, 0, active.path)
+                self.salvar_abas_projeto()
                 return True
         return False
 
@@ -475,7 +515,7 @@ class TabBridge:
         if self.tab_canvas is None:
             return
 
-        fonte = self._fonte_atual()
+        fonte = self._fonte_atual() or self.new_tab_button.cget("font")
         abas = {t.id: t for t in self.ctx.tab_manager.get_tabs()}
         for tab_id, (_, button, close_button) in self.tab_buttons.items():
             button.configure(
