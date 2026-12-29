@@ -85,6 +85,20 @@ def load_plugins():
             ctx.global_search_engine = GlobalSearchEngine()
         except ImportError:
             print("[CORE] Global Search Engine não encontrado.")
+
+        try:
+            caminho_tasmafile = os.path.join(
+                RAIZ_DO_PROJETO, "core", "core_plugin", "NTH-tasmafile.toll", "plugin.py"
+            )
+            spec_tasmafile = importlib.util.spec_from_file_location(
+                "nth_tasmafile", caminho_tasmafile
+            )
+            modulo_tasmafile = importlib.util.module_from_spec(spec_tasmafile)
+            spec_tasmafile.loader.exec_module(modulo_tasmafile)
+            ctx.tasmafile = modulo_tasmafile
+        except Exception as e:
+            ctx.tasmafile = None
+            print(f"[CORE] Tasmafile indisponível: {e}")
     except Exception as erro:
         ActivityLog.record_plugin_load(
             "core", "core plugins", time.perf_counter() - inicio, erro

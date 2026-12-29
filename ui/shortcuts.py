@@ -240,7 +240,20 @@ class ShortcutManager:
     @staticmethod
     def open_folder(event=None):
         ctx = AppContext()
-        path = FileManager.ask_system_directory(os.path.expanduser("~"))
+        path = None
+        plugin = getattr(ctx, "tasmafile", None)
+        if plugin is not None:
+            try:
+                escolha = plugin.escolher_projeto()
+            except Exception:
+                escolha = None
+                plugin = None
+            if escolha:
+                path = escolha
+            elif plugin is not None:
+                return
+        if path is None:
+            path = FileManager.ask_system_directory(os.path.expanduser("~"))
         if path is None:
             path = filedialog.askdirectory(initialdir=os.path.expanduser("~"))
         if path:

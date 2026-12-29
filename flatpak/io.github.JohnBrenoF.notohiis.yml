@@ -116,6 +116,22 @@ modules:
       - cargo-sources-core.json
 
 
+  - name: nth-tasmafile
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/nth-tasmafile/cargo
+        CARGO_NET_OFFLINE: "true"
+    build-commands:
+      - cargo --offline fetch --manifest-path core/core_plugin/NTH-tasmafile.toll/Cargo.toml
+      - cargo --offline build --release --locked --manifest-path core/core_plugin/NTH-tasmafile.toll/Cargo.toml
+      - install -Dm0755 core/core_plugin/NTH-tasmafile.toll/target/release/tasmafile ${FLATPAK_DEST}/lib/notohiis/core/core_plugin/NTH-tasmafile.toll/bin/tasmafile
+    sources:
+      - type: dir
+        path: .stage
+      - cargo-sources-tasmafile.json
+
   # Depurador tool-nth (Rust) + teste de fumaça dos imports
 
   - name: tool-nth
