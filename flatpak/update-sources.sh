@@ -23,6 +23,8 @@ echo "[2/3] Crates Rust..."
     core/native/Cargo.lock -o flatpak/cargo-sources-core.json
 "$VENV/bin/python" "$FBT/cargo/flatpak-cargo-generator.py" \
     core/core_plugin/tool-nth/native/Cargo.lock -o flatpak/cargo-sources-tool-nth.json
+"$VENV/bin/python" "$FBT/cargo/flatpak-cargo-generator.py" \
+    core/core_plugin/NTH-tasmafile.toll/Cargo.lock -o flatpak/cargo-sources-tasmafile.json
 
 echo "[3/3] Wheels Python (alvo: CPython 3.13 / x86_64)..."
 PATH="$VENV/bin:$PATH" "$VENV/bin/python" "$FBT/pip/flatpak-pip-generator.py" \

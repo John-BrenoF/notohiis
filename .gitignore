@@ -22,6 +22,7 @@ core/native/target/
 core/native/*.so
 core/native/*.pyd
 plugins/NTH-*/target/
+core/core_plugin/NTH-*/target/
 /notohiis_core*.so
 /notohiis_core*.pyd
 core/cacheuser/tags.json
